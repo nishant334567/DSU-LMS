@@ -4,8 +4,9 @@ LENA (Learning Experience & Nurturing Agent) is a planned AI-powered learning
 assistant. Its Learning, Quiz, and Recommendation agents will eventually be
 coordinated with LangGraph.
 
-The prototype includes a student dashboard and a FastAPI backend. Agents,
-MongoDB connection, and LLM integration have not been implemented.
+The prototype includes a student dashboard and a FastAPI backend. MongoDB is
+wired in `backend/app/mongodb.py`; agents and LLM integration have not been
+implemented.
 
 ## Structure
 
@@ -14,7 +15,7 @@ MongoDB connection, and LLM integration have not been implemented.
   orchestration, tools, database, schemas, and core code.
 - `backend/requirements.txt`: initial Python dependencies.
 - `data/seed/`: fictional JSON seed data; `docs/` is reserved for documentation.
-- `.env.example`: configuration placeholders, not loaded by the application yet.
+- `.env.example`: configuration template. Copy it to `.env`; `backend/app/mongodb.py` loads `MONGODB_URI` and `DB_NAME` from it.
 
 Empty directories exist locally but are not tracked by Git until files are added.
 

@@ -2,4 +2,5 @@ fastapi
 pydantic>=2,<3
 uvicorn
 pymongo
+python-dotenv
 langgraph
