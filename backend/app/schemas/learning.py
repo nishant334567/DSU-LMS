@@ -13,6 +13,7 @@ class LearningResource(IdentifiedDocument):
     topic: str = Field(min_length=1)
     difficulty: str = Field(min_length=1)
     file_path: str = Field(min_length=1)
+    file_data: Optional[bytes] = None
     tags: list[str]
 
 
