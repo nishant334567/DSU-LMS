@@ -15,5 +15,5 @@ async def evaluate_answer(state: AdaptiveQuizState) -> dict[str, Any]:
             "next_action": "error",
             "error": "Cannot evaluate an answer without a question and response",
         }
-    is_correct = state["student_answer"].strip() == str(correct_option)
+    is_correct = state["student_answer"] == correct_option
     return {"is_correct": is_correct, "explanation": question.get("explanation", "")}

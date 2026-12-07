@@ -19,7 +19,7 @@ class AdaptiveQuizState(TypedDict):
     current_difficulty: NotRequired[str]
     current_question: NotRequired[dict[str, Any]]
     question_id: NotRequired[str]
-    student_answer: NotRequired[str]
+    student_answer: NotRequired[int]
     is_correct: NotRequired[bool]
     explanation: NotRequired[str]
     question_count: NotRequired[int]

@@ -7,7 +7,7 @@ class AnswerEvaluationService:
     """Define the async answer-evaluation operation for the quiz workflow."""
 
     async def evaluate_answer(
-        self, question: dict[str, Any], student_answer: str
+        self, question: dict[str, Any], student_answer: int
     ) -> dict[str, Any]:
         """Return correctness and feedback for an answer to a question."""
         # TODO: Implement an approved evaluation strategy without assuming

@@ -31,11 +31,11 @@ async def collect_student_response(state: AdaptiveQuizState) -> dict[str, Any]:
         }
 
     student_answer = response.get("student_answer")
-    if not isinstance(student_answer, str):
+    if not isinstance(student_answer, int) or isinstance(student_answer, bool):
         return {
             "session_status": "error",
             "next_action": "error",
-            "error": "Resumed answer must be a string",
+            "error": "Resumed answer must be an integer option index",
         }
 
     # TODO: Apply answer-format and session-ownership checks at the API boundary.
