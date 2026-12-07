@@ -6,7 +6,14 @@ from app.adaptive_quiz.state import AdaptiveQuizState
 
 
 async def evaluate_answer(state: AdaptiveQuizState) -> dict[str, Any]:
-    """Evaluate the student's answer without assuming a scoring policy."""
-    # TODO: Delegate to AnswerEvaluationService and return correctness and
-    # feedback once the evaluation implementation is approved.
-    return {}
+    """Mark the answer correct when it matches the question's correct option index."""
+    question = state.get("current_question") or {}
+    correct_option = question.get("correct_option")
+    if correct_option is None or "student_answer" not in state:
+        return {
+            "session_status": "error",
+            "next_action": "error",
+            "error": "Cannot evaluate an answer without a question and response",
+        }
+    is_correct = state["student_answer"].strip() == str(correct_option)
+    return {"is_correct": is_correct, "explanation": question.get("explanation", "")}
