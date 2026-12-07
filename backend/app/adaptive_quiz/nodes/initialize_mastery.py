@@ -2,11 +2,16 @@
 
 from typing import Any
 
+from app.adaptive_quiz.services.bkt_service import BKTService
 from app.adaptive_quiz.state import AdaptiveQuizState
 
 
 async def initialize_mastery(state: AdaptiveQuizState) -> dict[str, Any]:
     """Prepare initial topic mastery for the quiz session."""
-    # TODO: Request initial mastery from BKTService using the student's
-    # persisted learning history once that integration is implemented.
-    return {}
+    mastery_probability, bkt_parameters = await BKTService().get_initial_mastery(
+        state["student_id"], state["topic_id"]
+    )
+    return {
+        "mastery_probability": mastery_probability,
+        "bkt_parameters": bkt_parameters,
+    }
