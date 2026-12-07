@@ -3,12 +3,12 @@
 from typing import Any
 
 from app.adaptive_quiz.state import AdaptiveQuizState
-from app.database.json_data import get_record_by_id
+from app.mongodb import db
 
 
-def load_student_context(state: AdaptiveQuizState) -> dict[str, Any]:
-    """Load the student's seed record into workflow state."""
-    student = get_record_by_id("students.json", state["student_id"])
+async def load_student_context(state: AdaptiveQuizState) -> dict[str, Any]:
+    """Load the student's record from MongoDB into workflow state."""
+    student = await db.students.find_one({"_id": state["student_id"]})
     if student is None:
         return {
             "session_status": "error",
@@ -16,6 +16,4 @@ def load_student_context(state: AdaptiveQuizState) -> dict[str, Any]:
             "error": f"Student {state['student_id']} not found",
         }
 
-    # TODO: Enrich context from course/topic records and replace JSON access
-    # with the planned persistence integration when it is implemented.
     return {"student_metadata": student}
