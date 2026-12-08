@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CoursePerformance, Improvement, Overview, RecentActivity, UpcomingAssessments, Welcome } from "../components/DashboardSections";
+import { QuizExperience } from "../components/QuizExperience";
 import { LoadingState } from "../components/ui";
 import { fetchDashboard } from "../lib/api";
 
@@ -89,6 +90,7 @@ export default function DashboardPage() {
           <>
             <Welcome student={dashboard.student} />
             <Overview attendance={dashboard.overall_attendance_percentage} courses={dashboard.enrolled_courses} performance={dashboard.course_performance} />
+            <QuizExperience studentId={dashboard.student._id} courses={dashboard.enrolled_courses} />
             <div className="dashboard-grid">
               <div className="dashboard-column"><CoursePerformance courses={dashboard.course_performance} /><RecentActivity events={dashboard.recent_learning_activity} /></div>
               <div className="dashboard-column"><UpcomingAssessments assessments={dashboard.upcoming_assessments} /><Improvement /></div>

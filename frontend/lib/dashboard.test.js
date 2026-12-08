@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchDashboard } from "./api.js";
+import { fetchDashboard, startQuizSession, submitQuizAnswer } from "./api.js";
 import { formatPercentage, overallPerformance } from "./format.js";
 
 test("performance weights published marks and handles no results", () => {
@@ -28,6 +28,67 @@ test("dashboard requests encode student IDs and report failures", async () => {
     await assert.rejects(fetchDashboard("missing"), /Student not found/);
     globalThis.fetch = async () => ({ ok: false, status: 500 });
     await assert.rejects(fetchDashboard("id"), /Could not load/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("quiz API helpers send the expected requests and surface API errors", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      requests.push({ url, options });
+      return {
+        ok: true,
+        json: async () => ({ session_id: "session-1" }),
+      };
+    };
+
+    assert.deepEqual(
+      await startQuizSession({
+        studentId: "student-1",
+        courseId: "course-1",
+        topic: "Loops",
+        maximumQuestions: 5,
+      }),
+      { session_id: "session-1" },
+    );
+    await submitQuizAnswer("session/a", {
+      studentId: "student-1",
+      questionId: "question-1",
+      selectedOption: 2,
+    });
+
+    assert.equal(requests[0].url, "/api/v1/quiz/sessions");
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      student_id: "student-1",
+      course_id: "course-1",
+      topic: "Loops",
+      maximum_questions: 5,
+    });
+    assert.equal(
+      requests[1].url,
+      "/api/v1/quiz/sessions/session%2Fa/answers",
+    );
+    assert.deepEqual(JSON.parse(requests[1].options.body), {
+      student_id: "student-1",
+      question_id: "question-1",
+      selected_option: 2,
+    });
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      json: async () => ({ detail: "Quiz session not found" }),
+    });
+    await assert.rejects(
+      submitQuizAnswer("missing", {
+        studentId: "student-1",
+        questionId: "question-1",
+        selectedOption: 0,
+      }),
+      /Quiz session not found/,
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

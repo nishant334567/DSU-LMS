@@ -1,39 +1,49 @@
 # DSU-LMS / LENA — Next Steps
 
-## 1. Long-term goals
+## Goal
 
-Grow LENA into a personalised learning assistant that understands student progress, identifies learning gaps, adapts practice, and recommends timely support. Keep future capabilities modular so they can later be coordinated by a main LENA agent.
+Deliver an adaptive practice flow that uses student and topic context, adjusts
+question difficulty based on mastery, evaluates answers, updates BKT mastery,
+and saves quiz outcomes. Keep the quiz components modular for future LENA
+agents.
 
-## 2. Short-term goals
+## Current state
 
-Deliver an adaptive quiz that uses student and topic context, adjusts question difficulty based on performance, evaluates answers, updates topic mastery, and saves session results. The student should be able to complete a quiz and see the system adapt—not just receive a fixed list of questions.
+- The FastAPI backend serves the student dashboard and quiz start/answer routes.
+- The adaptive quiz graph loads student context, uses BKT mastery to select
+  difficulty (easy below 0.4, medium below 0.75, hard otherwise), generates
+  questions from course resources, evaluates answers, and updates mastery in
+  MongoDB.
+- Quiz question responses omit `correct_option`; answer responses include
+  correctness and explanation, then a next question or completion status.
+- The dashboard has a start button for each course topic and a quiz view with
+  answer selection, feedback, progression, and a final score.
+- The frontend/API flow has been exercised with a local mock graph. The graph
+  was previously run against MongoDB data, but a full quiz using the currently
+  configured LLM model still needs verification.
+- Quiz graph checkpoints currently use in-memory storage. Browser localStorage
+  keeps the session ID only; active quiz state is lost on backend restart and
+  cannot yet be restored after a page refresh.
+- LLM configuration errors and upstream provider failures are returned as
+  actionable API errors. Provider credentials and model availability must be
+  validated with the configured endpoint.
 
-## 3. Current progress
+## Four actionable next steps
 
-- The dashboard and FastAPI backend read from MongoDB.
-- BKT mastery is stored per student and topic. Difficulty is chosen from mastery (easy below 0.4, medium below 0.75, hard otherwise).
-- Answers are checked deterministically (`answer == correct_option`), and answers are int option indexes.
-- Question generation is LLM-backed and grounded in course resources, using real Mongo data.
-- The quiz graph runs end to end against real data (verified with a live run for `STU2026CSE001`, `CSE204`, `Loops`).
-- Not yet exposed over HTTP. There is no quiz route or quiz UI.
-
-## 4. Next actionable items (demo: quiz end to end)
-
-1. **Quiz API:** add `POST /api/v1/quiz/sessions` (start, returns the first question without `correct_option`) and `POST /api/v1/quiz/sessions/{session_id}/answers` (submit, returns correctness, explanation, and next question or completion). Register the router in `backend/app/main.py`.
-2. **Topic buttons:** add quiz helpers to `frontend/lib/api.js`. On the dashboard, add a "Start quiz" button per course topic (topics are already in the dashboard response).
-3. **Quiz view:** show the question with four options, submit, feedback with explanation, then next question or summary, using existing `card`/`notice` styles.
-4. **Demo run:** start both servers, start a quiz from a topic, complete it for a real student, and confirm `student_topic_mastery` changes in Mongo.
-5. Mark item 1 (BKT) as done once step 4 passes.
-
-## 5. Brainstorm
-
-
-1. When a student logs in he will be generated a session id and the quiz id will be latched onto student id or logged in session id?
-2. How to fetch relevant resources for quiz generation?(should we go for a separate node or a separate RAG agent?)
-
-## 5. Gotchas to watch for
-
-- The demo uses an in-memory checkpointer, so quiz sessions are lost on backend restart. Use persistent checkpointing if sessions must resume later.
-- Validation retry exhaustion ends with an error message but does not set the session status to `error`. Fix this before relying on API status responses.
-- `update_mastery` trusts the mastery value in state rather than re-reading Mongo.
-- Hardcoding number of resources would fail if there are large number of resources
+1. **Verify a real quiz end to end.** Using approved test course material,
+   start a quiz, submit answers through completion, confirm the provider accepts
+   the configured model, verify answer keys stay hidden, and confirm the
+   student's `student_topic_mastery` record changes in MongoDB.
+2. **Make active sessions resumable.** Replace the in-memory LangGraph
+   checkpointer with durable checkpoint storage, add a safe way for the
+   frontend to retrieve an active session by ID, and verify recovery after a
+   page refresh and backend restart.
+3. **Save completed quiz attempts.** Define a persisted record for topic-based
+   adaptive quiz outcomes (student, course, topic, score, question count, and
+   timestamps). Keep this distinct from `QuizAttempt`, which currently requires
+   a scheduled `assessment_id`, then test that completed sessions are saved.
+4. **Harden validation and access control.** Validate generated questions
+   against the complete question schema, mark sessions as errored when
+   generation retries are exhausted, and use authenticated student identity
+   rather than trusting a request's `student_id`. Add focused tests for these
+   failure and authorization cases.

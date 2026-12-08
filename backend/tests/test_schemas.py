@@ -8,6 +8,13 @@ from app.schemas.academic import Attendance, Course, Enrollment
 from app.schemas.assessments import Assessment, AssessmentResult, QuizAttempt
 from app.schemas.learning import ActivityEvent, LearningResource
 from app.schemas.people import Faculty, Student
+from app.api.schemas.quiz import (
+    QuizAnswerRequest,
+    QuizAnswerResponse,
+    QuizQuestionResponse,
+    QuizSessionStartRequest,
+    QuizSessionStartResponse,
+)
 
 
 COLLECTIONS = {
@@ -60,6 +67,62 @@ class SchemaTests(unittest.TestCase):
         attempt = load_records("quiz_attempts.json")[0]
         with self.assertRaises(ValidationError):
             QuizAttempt.model_validate({**attempt, "score": attempt["total_marks"] + 1})
+
+    def test_quiz_api_schemas_validate_safe_question_and_session_shapes(self):
+        QuizSessionStartRequest(
+            student_id="student-1",
+            course_id="course-1",
+            topic="Loops",
+            maximum_questions=5,
+        )
+        question = {
+            "question_id": "question-1",
+            "question_text": "Which option is correct?",
+            "options": ["A", "B", "C", "D"],
+            "difficulty": "easy",
+        }
+        public_question = QuizQuestionResponse.model_validate(question)
+        self.assertNotIn("correct_option", public_question.model_dump())
+        QuizSessionStartResponse(
+            session_id="session-1",
+            question=public_question,
+        )
+        QuizAnswerRequest(
+            student_id="student-1",
+            question_id="question-1",
+            selected_option=2,
+        )
+        QuizAnswerResponse(
+            session_id="session-1",
+            question_id="question-1",
+            is_correct=True,
+            explanation="Because ...",
+            status="in_progress",
+            next_question=question,
+        )
+        QuizAnswerResponse(
+            session_id="session-1",
+            question_id="question-1",
+            is_correct=True,
+            explanation="Because ...",
+            status="completed",
+        )
+
+    def test_quiz_api_schemas_reject_answer_keys_and_invalid_results(self):
+        question = {
+            "question_id": "question-1",
+            "question_text": "Which option is correct?",
+            "options": ["A", "B", "C", "D"],
+            "difficulty": "easy",
+        }
+        with self.assertRaises(ValidationError):
+            QuizQuestionResponse.model_validate({**question, "correct_option": 1})
+        with self.assertRaises(ValidationError):
+            QuizAnswerRequest(
+                student_id="student-1",
+                question_id="question-1",
+                selected_option=4,
+            )
 
 
 if __name__ == "__main__":
