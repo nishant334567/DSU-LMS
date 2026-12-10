@@ -1,9 +1,26 @@
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.adaptive_quiz.graph import build_adaptive_quiz_graph
 from app.api.quiz import router as quiz_router
 from app.api.students import router as students_router
+from app.mongodb import create_checkpoint_saver
 
-app = FastAPI(title="LENA")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    checkpoint_client, checkpointer = await asyncio.to_thread(create_checkpoint_saver)
+    try:
+        app.state.quiz_graph = build_adaptive_quiz_graph(checkpointer)
+        yield
+    finally:
+        await asyncio.to_thread(checkpoint_client.close)
+
+
+app = FastAPI(title="LENA", lifespan=lifespan)
 app.include_router(students_router)
 app.include_router(quiz_router)
 

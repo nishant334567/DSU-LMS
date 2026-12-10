@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { startQuizSession, submitQuizAnswer } from "../lib/api";
+import { useEffect, useState } from "react";
+import {
+  resumeQuizSession,
+  startQuizSession,
+  submitQuizAnswer,
+} from "../lib/api";
 import { Card, SectionHeader } from "./ui";
 
 const MAXIMUM_QUESTIONS = 5;
@@ -17,6 +21,23 @@ export function QuizExperience({ studentId, courses }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
+  const [savedSessions, setSavedSessions] = useState({});
+
+  useEffect(() => {
+    const sessions = {};
+    try {
+      courses.forEach((course) => {
+        (course.topics || []).forEach((topic) => {
+          const key = sessionStorageKey(studentId, course._id, topic);
+          const sessionId = window.localStorage.getItem(key);
+          if (sessionId) sessions[key] = sessionId;
+        });
+      });
+      setSavedSessions(sessions);
+    } catch {
+      setStorageWarning("This browser could not read saved quiz sessions.");
+    }
+  }, [studentId, courses]);
 
   async function startQuiz(course, topic) {
     setLoading(true);
@@ -29,11 +50,13 @@ export function QuizExperience({ studentId, courses }) {
         topic,
         maximumQuestions: MAXIMUM_QUESTIONS,
       });
+      const storageKey = sessionStorageKey(studentId, course._id, topic);
       try {
-        window.localStorage.setItem(
-          sessionStorageKey(studentId, course._id, topic),
-          session.session_id,
-        );
+        window.localStorage.setItem(storageKey, session.session_id);
+        setSavedSessions((current) => ({
+          ...current,
+          [storageKey]: session.session_id,
+        }));
       } catch {
         setStorageWarning("The quiz started, but this browser could not save its session ID.");
       }
@@ -43,8 +66,40 @@ export function QuizExperience({ studentId, courses }) {
         courseName: course.name,
         topic,
         question: session.question,
-        questionNumber: 1,
-        correctAnswers: 0,
+        questionNumber: session.question_number,
+        maximumQuestions: session.maximum_questions,
+        correctAnswers: session.correct_answers,
+      });
+      setSelectedOption(null);
+      setFeedback(null);
+    } catch (requestError) {
+      setError(requestError instanceof TypeError
+        ? "Can't reach the quiz service. Check that the backend is running."
+        : requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resumeQuiz(course, topic) {
+    const storageKey = sessionStorageKey(studentId, course._id, topic);
+    const sessionId = savedSessions[storageKey];
+    if (!sessionId) return;
+
+    setLoading(true);
+    setError("");
+    setStorageWarning("");
+    try {
+      const session = await resumeQuizSession(sessionId, studentId);
+      setQuiz({
+        sessionId: session.session_id,
+        courseId: course._id,
+        courseName: course.name,
+        topic,
+        question: session.question,
+        questionNumber: session.question_number,
+        maximumQuestions: session.maximum_questions,
+        correctAnswers: session.correct_answers,
       });
       setSelectedOption(null);
       setFeedback(null);
@@ -78,9 +133,13 @@ export function QuizExperience({ studentId, courses }) {
       });
       if (result.status === "completed") {
         try {
-          window.localStorage.removeItem(
-            sessionStorageKey(studentId, quiz.courseId, quiz.topic),
-          );
+          const storageKey = sessionStorageKey(studentId, quiz.courseId, quiz.topic);
+          window.localStorage.removeItem(storageKey);
+          setSavedSessions((current) => {
+            const next = { ...current };
+            delete next[storageKey];
+            return next;
+          });
         } catch {
           setStorageWarning("Quiz completed, but its saved session ID could not be removed.");
         }
@@ -135,15 +194,26 @@ export function QuizExperience({ studentId, courses }) {
                 </div>
                 <div className="quiz-topic-list">
                   {(course.topics || []).map((topic) => (
-                    <button
-                      className="quiz-topic-button"
-                      disabled={loading}
-                      key={topic}
-                      onClick={() => startQuiz(course, topic)}
-                      type="button"
-                    >
-                      {loading ? "Starting…" : `Start ${topic} quiz`}
-                    </button>
+                    <div key={topic}>
+                      {savedSessions[sessionStorageKey(studentId, course._id, topic)] && (
+                        <button
+                          className="quiz-topic-button"
+                          disabled={loading}
+                          onClick={() => resumeQuiz(course, topic)}
+                          type="button"
+                        >
+                          {loading ? "Loading…" : `Resume ${topic} quiz`}
+                        </button>
+                      )}
+                      <button
+                        className="quiz-topic-button"
+                        disabled={loading}
+                        onClick={() => startQuiz(course, topic)}
+                        type="button"
+                      >
+                        {loading ? "Loading…" : `Start ${topic} quiz`}
+                      </button>
+                    </div>
                   ))}
                   {(!course.topics || course.topics.length === 0) && (
                     <p className="item-meta">No topics available.</p>
@@ -157,7 +227,7 @@ export function QuizExperience({ studentId, courses }) {
         <div className="quiz-session">
           <div className="quiz-session-meta">
             <span>{quiz.courseName} · {quiz.topic}</span>
-            <span>Question {quiz.questionNumber} of {MAXIMUM_QUESTIONS}</span>
+            <span>Question {quiz.questionNumber} of {quiz.maximumQuestions}</span>
           </div>
           {!feedback ? (
             <>

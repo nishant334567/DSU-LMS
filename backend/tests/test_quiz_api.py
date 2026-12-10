@@ -1,9 +1,11 @@
+import asyncio
 from types import SimpleNamespace
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openai import OpenAIError
 
+from app import main
 from app.api import quiz
 from app.llm.client import LLMConfigurationError
 
@@ -59,8 +61,8 @@ def _client(monkeypatch, graph):
             ),
         ),
     )
-    monkeypatch.setattr(quiz, "quiz_graph", graph)
     app = FastAPI()
+    app.state.quiz_graph = graph
     app.include_router(quiz.router)
     return TestClient(app)
 
@@ -73,6 +75,40 @@ def _interrupt(question_id, question):
             )
         ]
     }
+
+
+def test_lifespan_builds_graph_with_checkpoint_saver_and_closes_client(
+    monkeypatch,
+):
+    class FakeCheckpointClient:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    client = FakeCheckpointClient()
+    checkpointer = object()
+    graph = object()
+    app = FastAPI()
+
+    monkeypatch.setattr(
+        main,
+        "create_checkpoint_saver",
+        lambda: (client, checkpointer),
+    )
+    monkeypatch.setattr(
+        main,
+        "build_adaptive_quiz_graph",
+        lambda saver: graph if saver is checkpointer else None,
+    )
+
+    async def run_lifespan():
+        async with main.lifespan(app):
+            assert app.state.quiz_graph is graph
+            assert not client.closed
+        assert client.closed
+
+    asyncio.run(run_lifespan())
 
 
 def test_start_quiz_returns_safe_question_and_session_id(monkeypatch):
@@ -91,6 +127,9 @@ def test_start_quiz_returns_safe_question_and_session_id(monkeypatch):
     assert response.status_code == 201
     body = response.json()
     assert body["session_id"] == graph.config["configurable"]["thread_id"]
+    assert body["question_number"] == 1
+    assert body["maximum_questions"] == 3
+    assert body["correct_answers"] == 0
     assert body["question"]["question_id"] == "question-1"
     assert "correct_option" not in body["question"]
     assert "explanation" not in body["question"]
@@ -131,6 +170,60 @@ def test_submit_answer_returns_feedback_and_next_question(monkeypatch):
     assert body["explanation"] == "Correct."
     assert body["next_question"]["question_id"] == "question-2"
     assert "correct_option" not in body["next_question"]
+
+
+def test_resume_active_quiz_returns_safe_current_question(monkeypatch):
+    graph = FakeGraph(
+        {},
+        {},
+        {
+            "session_id": "session-1",
+            "student_id": "student-1",
+            "question_id": "question-1",
+            "current_question": QUESTION,
+            "question_count": 2,
+            "maximum_questions": 5,
+            "correct_answer_count": 2,
+            "session_status": "in_progress",
+        },
+    )
+    with _client(monkeypatch, graph) as client:
+        response = client.get(
+            "/api/v1/quiz/sessions/session-1",
+            params={"student_id": "student-1"},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["session_id"] == "session-1"
+    assert body["question_number"] == 3
+    assert body["maximum_questions"] == 5
+    assert body["correct_answers"] == 2
+    assert body["question"]["question_id"] == "question-1"
+    assert "correct_option" not in body["question"]
+    assert "explanation" not in body["question"]
+
+
+def test_resume_quiz_rejects_another_students_session(monkeypatch):
+    graph = FakeGraph(
+        {},
+        {},
+        {
+            "session_id": "session-1",
+            "student_id": "student-1",
+            "question_id": "question-1",
+            "current_question": QUESTION,
+            "maximum_questions": 5,
+            "session_status": "in_progress",
+        },
+    )
+    with _client(monkeypatch, graph) as client:
+        response = client.get(
+            "/api/v1/quiz/sessions/session-1",
+            params={"student_id": "student-2"},
+        )
+
+    assert response.status_code == 403
 
 
 def test_submit_final_answer_returns_completion(monkeypatch):

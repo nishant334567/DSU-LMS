@@ -23,10 +23,14 @@ async def update_mastery(state: AdaptiveQuizState) -> dict[str, Any]:
         mastery_updates["mastery_probability"] = mastery_probability
 
     question_count = state.get("question_count", 0) + 1
+    correct_answer_count = state.get("correct_answer_count", 0)
+    if "is_correct" in state:
+        correct_answer_count += int(state["is_correct"])
     is_complete = question_count >= state["maximum_questions"]
     return {
         **mastery_updates,
         "question_count": question_count,
+        "correct_answer_count": correct_answer_count,
         "session_status": "completed" if is_complete else "in_progress",
         "next_action": "complete" if is_complete else "continue",
     }

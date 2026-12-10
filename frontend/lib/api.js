@@ -45,6 +45,23 @@ export function startQuizSession({ studentId, courseId, topic, maximumQuestions 
   );
 }
 
+export async function resumeQuizSession(sessionId, studentId) {
+  const fallbackMessage = "Could not resume this quiz. Please try again.";
+  const response = await fetch(
+    `/api/v1/quiz/sessions/${encodeURIComponent(sessionId)}?student_id=${encodeURIComponent(studentId)}`,
+  );
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : fallbackMessage);
+  }
+  return data;
+}
+
 export function submitQuizAnswer(sessionId, { studentId, questionId, selectedOption }) {
   return postJson(
     `/api/v1/quiz/sessions/${encodeURIComponent(sessionId)}/answers`,

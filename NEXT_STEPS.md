@@ -9,7 +9,8 @@ agents.
 
 ## Current state
 
-- The FastAPI backend serves the student dashboard and quiz start/answer routes.
+- The FastAPI backend serves the student dashboard and quiz start, answer, and
+  resume routes.
 - The adaptive quiz graph loads student context, uses BKT mastery to select
   difficulty (easy below 0.4, medium below 0.75, hard otherwise), generates
   questions from course resources, evaluates answers, and updates mastery in
@@ -18,26 +19,23 @@ agents.
   correctness and explanation, then a next question or completion status.
 - The dashboard has a start button for each course topic and a quiz view with
   answer selection, feedback, progression, and a final score.
-- The frontend/API flow has been exercised with a local mock graph. The graph
-  was previously run against MongoDB data, but a full quiz using the currently
-  configured LLM model still needs verification.
-- Quiz graph checkpoints currently use in-memory storage. Browser localStorage
-  keeps the session ID only; active quiz state is lost on backend restart and
-  cannot yet be restored after a page refresh.
+- A five-question quiz was completed using the configured LLM provider. A page
+  refresh restored the active question and score from the saved graph state.
+- LangGraph checkpoints are stored in MongoDB. The frontend stores each active
+  session ID by student, course, and topic, and can resume the saved question
+  and progress. After refreshing the dashboard, students must enter their
+  student ID again before resuming.
 - LLM configuration errors and upstream provider failures are returned as
   actionable API errors. Provider credentials and model availability must be
   validated with the configured endpoint.
 
-## Four actionable next steps
+## Next steps
 
-1. **Verify a real quiz end to end.** Using approved test course material,
-   start a quiz, submit answers through completion, confirm the provider accepts
-   the configured model, verify answer keys stay hidden, and confirm the
-   student's `student_topic_mastery` record changes in MongoDB.
-2. **Make active sessions resumable.** Replace the in-memory LangGraph
-   checkpointer with durable checkpoint storage, add a safe way for the
-   frontend to retrieve an active session by ID, and verify recovery after a
-   page refresh and backend restart.
+1. **Verify mastery persistence.** Confirm a completed quiz updates the
+   student's `student_topic_mastery` record in MongoDB.
+2. **Completed — Make active sessions resumable.** A MongoDB-backed LangGraph
+   checkpointer, ownership-checked resume endpoint, and per-topic frontend
+   resume action restore the active question and score after a page refresh.
 3. **Save completed quiz attempts.** Define a persisted record for topic-based
    adaptive quiz outcomes (student, course, topic, score, question count, and
    timestamps). Keep this distinct from `QuizAttempt`, which currently requires

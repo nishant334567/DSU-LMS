@@ -21,6 +21,7 @@ class AdaptiveQuizState(TypedDict):
     question_id: NotRequired[str]
     student_answer: NotRequired[int]
     is_correct: NotRequired[bool]
+    correct_answer_count: NotRequired[int]
     explanation: NotRequired[str]
     question_count: NotRequired[int]
     session_status: NotRequired[Literal["in_progress", "completed", "error"]]

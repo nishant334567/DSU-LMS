@@ -22,6 +22,9 @@ class QuizQuestionResponse(SeedModel):
 
 class QuizSessionStartResponse(SeedModel):
     session_id: Identifier
+    question_number: int = Field(gt=0)
+    maximum_questions: int = Field(gt=0)
+    correct_answers: int = Field(ge=0)
     question: QuizQuestionResponse
 
 

@@ -85,6 +85,9 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn("correct_option", public_question.model_dump())
         QuizSessionStartResponse(
             session_id="session-1",
+            question_number=1,
+            maximum_questions=5,
+            correct_answers=0,
             question=public_question,
         )
         QuizAnswerRequest(

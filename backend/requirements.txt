@@ -4,6 +4,7 @@ uvicorn
 pymongo
 python-dotenv
 langgraph
+langgraph-checkpoint-mongodb
 langchain
 langchain-openai
 pypdf

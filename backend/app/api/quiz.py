@@ -1,12 +1,10 @@
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, status
-from langgraph.checkpoint.memory import MemorySaver
+from fastapi import APIRouter, HTTPException, Request, status
 from langgraph.types import Command
 from openai import APIStatusError, OpenAIError
 
-from app.adaptive_quiz.graph import build_adaptive_quiz_graph
 from app.adaptive_quiz.state import AdaptiveQuizState
 from app.api.schemas.quiz import (
     QuizAnswerRequest,
@@ -20,11 +18,20 @@ from app.mongodb import db
 
 
 router = APIRouter(prefix="/api/v1/quiz", tags=["quiz"])
-quiz_graph = build_adaptive_quiz_graph(MemorySaver())
 
 
 def _graph_config(session_id: str) -> dict[str, dict[str, str]]:
     return {"configurable": {"thread_id": session_id}}
+
+
+def _get_quiz_graph(request: Request) -> Any:
+    graph = getattr(request.app.state, "quiz_graph", None)
+    if graph is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Quiz service is not initialized",
+        )
+    return graph
 
 
 def _public_question(
@@ -60,11 +67,12 @@ def _raise_if_graph_error(result: dict[str, Any]) -> None:
 
 
 async def _invoke_graph(
+    graph: Any,
     input_value: AdaptiveQuizState | Command,
     config: dict[str, dict[str, str]],
 ) -> dict[str, Any]:
     try:
-        return await quiz_graph.ainvoke(input_value, config=config)
+        return await graph.ainvoke(input_value, config=config)
     except LLMConfigurationError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -90,6 +98,7 @@ async def _invoke_graph(
 )
 async def start_quiz_session(
     request: QuizSessionStartRequest,
+    http_request: Request,
 ) -> QuizSessionStartResponse:
     student = await db.students.find_one({"_id": request.student_id}, {"_id": 1})
     if student is None:
@@ -116,7 +125,9 @@ async def start_quiz_session(
         "topic_id": request.topic,
         "maximum_questions": request.maximum_questions,
     }
+    graph = _get_quiz_graph(http_request)
     result = await _invoke_graph(
+        graph,
         initial_state,
         _graph_config(session_id),
     )
@@ -131,7 +142,58 @@ async def start_quiz_session(
 
     return QuizSessionStartResponse(
         session_id=session_id,
+        question_number=result.get("question_count", 0) + 1,
+        maximum_questions=initial_state["maximum_questions"],
+        correct_answers=result.get("correct_answer_count", 0),
         question=_public_question(prompt["question_id"], prompt["question"]),
+    )
+
+
+@router.get(
+    "/sessions/{session_id}",
+    response_model=QuizSessionStartResponse,
+)
+async def resume_quiz_session(
+    session_id: str,
+    student_id: str,
+    http_request: Request,
+) -> QuizSessionStartResponse:
+    graph = _get_quiz_graph(http_request)
+    snapshot = await graph.aget_state(_graph_config(session_id))
+    state = snapshot.values
+    if not state or state.get("session_id") != session_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Quiz session not found"
+        )
+    if state.get("student_id") != student_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Student does not own this quiz session",
+        )
+    if state.get("session_status") in {"completed", "error"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Quiz session is not active"
+        )
+    if not any(task.interrupts for task in snapshot.tasks):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Quiz session is not waiting for an answer",
+        )
+
+    question_id = state.get("question_id")
+    question = state.get("current_question")
+    if not question_id or not isinstance(question, dict):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Quiz session has no active question",
+        )
+
+    return QuizSessionStartResponse(
+        session_id=session_id,
+        question_number=state.get("question_count", 0) + 1,
+        maximum_questions=state["maximum_questions"],
+        correct_answers=state.get("correct_answer_count", 0),
+        question=_public_question(question_id, question),
     )
 
 
@@ -142,9 +204,11 @@ async def start_quiz_session(
 async def submit_quiz_answer(
     session_id: str,
     request: QuizAnswerRequest,
+    http_request: Request,
 ) -> QuizAnswerResponse:
     config = _graph_config(session_id)
-    snapshot = await quiz_graph.aget_state(config)
+    graph = _get_quiz_graph(http_request)
+    snapshot = await graph.aget_state(config)
     state = snapshot.values
     if not state or state.get("session_id") != session_id:
         raise HTTPException(
@@ -171,6 +235,7 @@ async def submit_quiz_answer(
         )
 
     result = await _invoke_graph(
+        graph,
         Command(
             resume={
                 "question_id": request.question_id,

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchDashboard, startQuizSession, submitQuizAnswer } from "./api.js";
+import {
+  fetchDashboard,
+  resumeQuizSession,
+  startQuizSession,
+  submitQuizAnswer,
+} from "./api.js";
 import { formatPercentage, overallPerformance } from "./format.js";
 
 test("performance weights published marks and handles no results", () => {
@@ -28,6 +33,41 @@ test("dashboard requests encode student IDs and report failures", async () => {
     await assert.rejects(fetchDashboard("missing"), /Student not found/);
     globalThis.fetch = async () => ({ ok: false, status: 500 });
     await assert.rejects(fetchDashboard("id"), /Could not load/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("quiz resume helper encodes IDs and surfaces API errors", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let url;
+    const session = {
+      session_id: "session/a",
+      question: { question_id: "question-1" },
+    };
+    globalThis.fetch = async (value) => {
+      url = value;
+      return { ok: true, json: async () => session };
+    };
+
+    assert.deepEqual(
+      await resumeQuizSession("session/a", "student 1"),
+      session,
+    );
+    assert.equal(
+      url,
+      "/api/v1/quiz/sessions/session%2Fa?student_id=student%201",
+    );
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      json: async () => ({ detail: "Student does not own this quiz session" }),
+    });
+    await assert.rejects(
+      resumeQuizSession("session/a", "student-2"),
+      /Student does not own this quiz session/,
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
