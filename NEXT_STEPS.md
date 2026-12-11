@@ -2,46 +2,40 @@
 
 ## Goal
 
-Deliver an adaptive practice flow that uses student and topic context, adjusts
-question difficulty based on mastery, evaluates answers, updates BKT mastery,
-and saves quiz outcomes. Keep the quiz components modular for future LENA
-agents.
+Complete **MVP1**: faculty can create a profile, launch a course with topics and
+study material, and enroll students; a student can pick up that course, take a
+short adaptive topic quiz, see formatted questions and feedback, and come back
+later to the saved score and updated mastery.
 
 ## Current state
 
-- The FastAPI backend serves the student dashboard and quiz start, answer, and
-  resume routes.
-- The adaptive quiz graph loads student context, uses BKT mastery to select
-  difficulty (easy below 0.4, medium below 0.75, hard otherwise), generates
-  questions from course resources, evaluates answers, and updates mastery in
-  MongoDB.
-- Quiz question responses omit `correct_option`; answer responses include
-  correctness and explanation, then a next question or completion status.
-- The dashboard has a start button for each course topic and a quiz view with
-  answer selection, feedback, progression, and a final score.
-- A five-question quiz was completed using the configured LLM provider. A page
-  refresh restored the active question and score from the saved graph state.
-- LangGraph checkpoints are stored in MongoDB. The frontend stores each active
-  session ID by student, course, and topic, and can resume the saved question
-  and progress. After refreshing the dashboard, students must enter their
-  student ID again before resuming.
-- LLM configuration errors and upstream provider failures are returned as
-  actionable API errors. Provider credentials and model availability must be
-  validated with the configured endpoint.
+- The dashboard lists enrolled courses and starts or resumes a five-question
+  topic quiz. The quiz view collects an answer, shows correctness and an
+  explanation, then the next question or a final score.
+- The quiz graph loads the student and topic, picks difficulty from BKT
+  mastery, generates a multiple-choice question from course material, evaluates
+  the answer, and writes the new mastery to `student_topic_mastery`.
+- Questions shown to the student omit `correct_option`. Active sessions resume
+  from a MongoDB LangGraph checkpoint after the student enters their ID again.
+- Questions, options, and explanations preserve line breaks and render fenced
+  code blocks in monospace.
+- A finished quiz exists only in that checkpoint and the on-screen score. It is
+  not saved as its own record, and the dashboard does not show practice results
+  or topic mastery.
 
 ## Next steps
 
-1. **Verify mastery persistence.** Confirm a completed quiz updates the
-   student's `student_topic_mastery` record in MongoDB.
-2. **Completed — Make active sessions resumable.** A MongoDB-backed LangGraph
-   checkpointer, ownership-checked resume endpoint, and per-topic frontend
-   resume action restore the active question and score after a page refresh.
-3. **Save completed quiz attempts.** Define a persisted record for topic-based
-   adaptive quiz outcomes (student, course, topic, score, question count, and
-   timestamps). Keep this distinct from `QuizAttempt`, which currently requires
-   a scheduled `assessment_id`, then test that completed sessions are saved.
-4. **Harden validation and access control.** Validate generated questions
-   against the complete question schema, mark sessions as errored when
-   generation retries are exhausted, and use authenticated student identity
-   rather than trusting a request's `student_id`. Add focused tests for these
-   failure and authorization cases.
+1. **Save a finished quiz and show it.** When a session completes, store one
+   record with student, course, topic, score, question count, and timestamps.
+   Do not reuse `QuizAttempt`; that model requires a scheduled assessment.
+   Return the saved score from the completion response, and show the latest
+   result for that topic after the student leaves the quiz.
+2. **Add Student and Faculty profiles (MVP1, no full auth).** Add minimal
+   endpoints and a simple Student / Faculty switcher on the frontend to create
+   or select a `Student` or `Faculty` profile by ID—skipping login, passwords,
+   and JWTs for MVP1.
+3. **Let faculty launch courses, topics, and study material.** Add a basic
+   faculty view and endpoints to create a `Course` with `topics`, upload a PDF
+   into `learning_resources.file_data` (reused directly by quiz generation),
+   and enroll students (or let students enroll in available courses) so the new
+   course and topics appear on the student dashboard for adaptive quizzes.

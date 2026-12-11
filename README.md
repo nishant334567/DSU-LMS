@@ -46,7 +46,8 @@ npm run dev
 
 Open `http://localhost:3000` and enter a student ID from the seed data.
 Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
-starting Next.js if the backend runs elsewhere. Performance combines published
+starting Next.js if the backend runs elsewhere. The proxy timeout is three minutes
+to allow for quiz question generation. Performance combines published
 marks by total marks; topic-level insights are unavailable from the current API.
 This prototype has no authentication and is intended for fictional data only.
 

@@ -14,6 +14,22 @@ function sessionStorageKey(studentId, courseId, topic) {
   return `lena:quiz-session:${encodeURIComponent(studentId)}:${encodeURIComponent(courseId)}:${encodeURIComponent(topic)}`;
 }
 
+function renderFormattedText(text) {
+  if (!text) return null;
+  const parts = String(text).split(/(```(?:\w+)?\n?[\s\S]*?```)/g);
+  return parts.map((part, index) => {
+    const match = part.match(/^```(?:\w+)?\n?([\s\S]*?)```$/);
+    if (match) {
+      return (
+        <pre className="quiz-code" key={index}>
+          <code>{match[1].replace(/\n$/, "")}</code>
+        </pre>
+      );
+    }
+    return part ? <span key={index}>{part}</span> : null;
+  });
+}
+
 export function QuizExperience({ studentId, courses }) {
   const [quiz, setQuiz] = useState(null);
   const [selectedOption, setSelectedOption] = useState(null);
@@ -231,7 +247,9 @@ export function QuizExperience({ studentId, courses }) {
           </div>
           {!feedback ? (
             <>
-              <h3 className="quiz-question">{quiz.question.question_text}</h3>
+              <div className="quiz-question" role="heading" aria-level={3}>
+                {renderFormattedText(quiz.question.question_text)}
+              </div>
               <fieldset className="quiz-options" disabled={loading}>
                 <legend className="sr-only">Choose one answer</legend>
                 {quiz.question.options.map((option, index) => (
@@ -247,7 +265,7 @@ export function QuizExperience({ studentId, courses }) {
                       value={index}
                     />
                     <span className="quiz-option-letter">{String.fromCharCode(65 + index)}</span>
-                    <span>{option}</span>
+                    <span className="quiz-option-text">{renderFormattedText(option)}</span>
                   </label>
                 ))}
               </fieldset>
@@ -270,7 +288,7 @@ export function QuizExperience({ studentId, courses }) {
               <p className={`quiz-result${feedback.is_correct ? " is-correct" : " is-incorrect"}`}>
                 {feedback.is_correct ? "Correct" : "Not quite"}
               </p>
-              <p className="quiz-explanation">{feedback.explanation}</p>
+              <div className="quiz-explanation">{renderFormattedText(feedback.explanation)}</div>
               {feedback.status === "completed" ? (
                 <div className="quiz-completion">
                   <p>
