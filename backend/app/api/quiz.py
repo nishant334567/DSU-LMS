@@ -100,16 +100,27 @@ async def start_quiz_session(
     request: QuizSessionStartRequest,
     http_request: Request,
 ) -> QuizSessionStartResponse:
-    student = await db.students.find_one({"_id": request.student_id}, {"_id": 1})
+    student = await db.students.find_one(
+        {"_id": request.student_id}, {"_id": 1, "department": 1}
+    )
     if student is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Student not found"
         )
 
-    course = await db.courses.find_one({"_id": request.course_id}, {"topics": 1})
+    course = await db.courses.find_one(
+        {"_id": request.course_id}, {"topics": 1, "department": 1}
+    )
     if course is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Course not found"
+        )
+    student_dept = (student.get("department") or "").strip().lower()
+    course_dept = (course.get("department") or "").strip().lower()
+    if student_dept and course_dept and student_dept != course_dept:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Course does not belong to student's department",
         )
     if request.topic not in (course.get("topics") or []):
         raise HTTPException(

@@ -121,6 +121,22 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .quiz-completion { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; }
 .quiz-completion p { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.auth-actions { display: flex; align-items: center; gap: 10px; }
+.sign-out-button { border-radius: 9px; padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.profile-card { max-width: 640px; }
+.profile-form { display: grid; gap: 18px; margin-top: 18px; }
+.role-toggle { display: inline-flex; gap: 8px; }
+.role-pill { border: 1px solid #dfe6dc; border-radius: 999px; padding: 8px 16px; background: #fff; color: #526357; font-size: 12px; font-weight: 700; cursor: pointer; }
+.role-pill.is-active { background: #245c48; border-color: #245c48; color: #fff; }
+.profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.profile-fields label { display: grid; gap: 6px; color: #516158; font-size: 11px; font-weight: 700; }
+.profile-fields input, .profile-fields select { padding: 10px 12px; border: 1px solid #dfe6dc; border-radius: 9px; background: #fff; color: var(--ink); font-size: 13px; }
+.course-item-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.course-edit-button { border: 1px solid #dfe6dc; border-radius: 8px; padding: 6px 12px; background: #fff; color: #245c48; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+.course-edit-button:hover { background: #f3f8f2; }
+.document-list { margin-top: 30px; }
+.document-list h3 { font-size: 15px; }
+.document-error { color: #934a40; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .notice { padding: 17px 20px; margin: 12px 0 20px; border: 1px solid #e0e9dd; background: #fff; border-radius: 12px; color: #536b5b; font-size: 13px; }
 .error-notice { color: #934a40; border-color: #efdbd5; background: #fff9f7; }
 .spinner { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 9px; border: 2px solid #d4e5d4; border-top-color: #497c5b; border-radius: 50%; animation: spin .8s linear infinite; }

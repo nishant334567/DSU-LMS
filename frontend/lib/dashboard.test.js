@@ -2,11 +2,42 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   fetchDashboard,
+  fetchCourseDocuments,
+  fetchDocumentStatus,
   resumeQuizSession,
   startQuizSession,
   submitQuizAnswer,
+  uploadCourseDocument,
 } from "./api.js";
 import { formatPercentage, overallPerformance } from "./format.js";
+
+test("course document requests use LMS endpoints and report failures", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      requests.push({ url, options });
+      return { ok: true, json: async () => ({ status: "QUEUED" }) };
+    };
+    const pdf = new Blob(["%PDF-test"], { type: "application/pdf" });
+    await uploadCourseDocument("session", "course/a", "topic", "Stacks", pdf);
+    await uploadCourseDocument("session", "course/a", "course", "", pdf);
+    await fetchCourseDocuments("session", "course/a");
+    await fetchDocumentStatus("session", "course/a", "doc/a");
+    assert.equal(requests[0].url, "/api/v1/courses/course%2Fa/documents");
+    assert.equal(requests[0].options.headers.Authorization, "Bearer session");
+    assert.equal(requests[0].options.body.get("topic_id"), "Stacks");
+    assert.equal(requests[0].options.body.get("scope"), "topic");
+    assert.equal(await requests[0].options.body.get("file").text(), "%PDF-test");
+    assert.equal(requests[1].options.body.get("scope"), "course");
+    assert.equal(requests[1].options.body.has("topic_id"), false);
+    assert.equal(requests[3].url, "/api/v1/courses/course%2Fa/documents/doc%2Fa/status");
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({ detail: "No access" }) });
+    await assert.rejects(fetchCourseDocuments("session", "course/a"), /No access/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("performance weights published marks and handles no results", () => {
   assert.equal(overallPerformance([

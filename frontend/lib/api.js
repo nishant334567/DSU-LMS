@@ -1,3 +1,143 @@
+export function googleSignIn(idToken) {
+  return postJson(
+    "/api/v1/auth/google",
+    { id_token: idToken },
+    "Could not sign in with Google. Please try again.",
+  );
+}
+
+export async function completeProfile(token, profile) {
+  const fallbackMessage = "Could not save your profile. Please try again.";
+  const response = await fetch("/api/v1/auth/profile", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(profile),
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : fallbackMessage);
+  }
+  return data;
+}
+
+export async function fetchCurrentUser(token, signal) {
+  const response = await fetch("/api/v1/auth/me", {
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
+  if (!response.ok) {
+    const error = new Error("Session expired. Please sign in again.");
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+export async function fetchFacultyCourses(facultyId, signal) {
+  const response = await fetch(
+    `/api/v1/courses?faculty_id=${encodeURIComponent(facultyId)}`,
+    { signal },
+  );
+  if (!response.ok) {
+    throw new Error("Could not load courses. Please try again.");
+  }
+  return response.json();
+}
+
+export async function createCourse(token, course) {
+  const fallbackMessage = "Could not create the course. Please try again.";
+  const response = await fetch("/api/v1/courses", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(course),
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : fallbackMessage);
+  }
+  return data;
+}
+
+export async function updateCourse(token, courseId, course) {
+  const fallbackMessage = "Could not update the course. Please try again.";
+  const response = await fetch(`/api/v1/courses/${encodeURIComponent(courseId)}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(course),
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : fallbackMessage);
+  }
+  return data;
+}
+
+async function documentRequest(url, options, fallbackMessage) {
+  const response = await fetch(url, options);
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : fallbackMessage);
+  }
+  return data;
+}
+
+export function fetchCourseDocuments(token, courseId, signal) {
+  return documentRequest(
+    `/api/v1/courses/${encodeURIComponent(courseId)}/documents`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+    "Could not load course documents.",
+  );
+}
+
+export function uploadCourseDocument(token, courseId, scope, topic, file) {
+  const body = new FormData();
+  body.append("scope", scope);
+  if (scope === "topic") body.append("topic_id", topic);
+  body.append("file", file);
+  return documentRequest(
+    `/api/v1/courses/${encodeURIComponent(courseId)}/documents`,
+    { method: "POST", headers: { Authorization: `Bearer ${token}` }, body },
+    "Could not upload the document.",
+  );
+}
+
+export function fetchDocumentStatus(token, courseId, documentId, signal) {
+  return documentRequest(
+    `/api/v1/courses/${encodeURIComponent(courseId)}/documents/${encodeURIComponent(documentId)}/status`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+    "Could not check document status.",
+  );
+}
+
 export async function fetchDashboard(studentId, signal) {
   const response = await fetch(
     `/api/v1/students/${encodeURIComponent(studentId)}/dashboard`,

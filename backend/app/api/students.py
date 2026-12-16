@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict
 
@@ -15,11 +16,14 @@ async def get_student_dashboard(student_id: str) -> Dict[str, Any]:
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    enrollments = await db.enrollments.find(
-        {"student_id": student_id, "status": "active"}, {"course_id": 1}
-    ).to_list(None)
-    course_ids = [enrollment["course_id"] for enrollment in enrollments]
-    enrolled_courses = await db.courses.find({"_id": {"$in": course_ids}}).to_list(None)
+    department = (student.get("department") or "").strip()
+    if department:
+        enrolled_courses = await db.courses.find(
+            {"department": {"$regex": f"^{re.escape(department)}$", "$options": "i"}}
+        ).to_list(None)
+    else:
+        enrolled_courses = []
+    course_ids = [course["_id"] for course in enrolled_courses]
     course_names = {course["_id"]: course["name"] for course in enrolled_courses}
 
     attendance = await db.attendance.find(

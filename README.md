@@ -49,7 +49,25 @@ Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
 starting Next.js if the backend runs elsewhere. The proxy timeout is three minutes
 to allow for quiz question generation. Performance combines published
 marks by total marks; topic-level insights are unavailable from the current API.
-This prototype has no authentication and is intended for fictional data only.
+This prototype is intended for fictional data only.
+
+### Faculty course documents
+
+After creating a course, faculty can upload PDFs immediately or use the
+Documents button on an existing course. Each batch can cover the entire course
+or one selected topic.
+PDFs must contain selectable text and be at most 15 MiB each. Processing is
+asynchronous; the page shows the ingestion status and any errors.
+
+Start the RAG service at `http://127.0.0.1:8001` and its RabbitMQ/Celery
+workers. The LMS backend uses `LMS_INGEST_API_KEY` from its environment, or
+reads it from the sibling `../RAG/.env` file by default. Override the latter
+with `RAG_ENV_FILE` and the service URL with `RAG_BASE_URL` when needed. The
+key stays on the backend. The RAG index uses the LMS course's `_id` and either
+the exact selected topic text or the reserved `__course_wide__` topic for
+course-wide documents. Topic retrieval is not implemented yet; when added, it
+must query both the selected topic and `__course_wide__` and combine results.
+Changing a course topic later does not retag previously uploaded documents.
 
 ## Seed document schemas
 
