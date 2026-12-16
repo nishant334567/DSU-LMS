@@ -10,7 +10,6 @@ async def generate_question(state: AdaptiveQuizState) -> dict[str, Any]:
     """Generate a question for the current topic and difficulty from course material."""
     try:
         question = await QuestionGenerationService().generate_question(
-            state["student_id"],
             state["course_id"],
             state["topic_id"],
             state["current_difficulty"],

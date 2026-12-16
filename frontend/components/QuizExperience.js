@@ -30,7 +30,7 @@ function renderFormattedText(text) {
   });
 }
 
-export function QuizExperience({ studentId, courses }) {
+export function QuizExperience({ studentId, token, courses }) {
   const [quiz, setQuiz] = useState(null);
   const [selectedOption, setSelectedOption] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -62,6 +62,7 @@ export function QuizExperience({ studentId, courses }) {
     try {
       const session = await startQuizSession({
         studentId,
+        token,
         courseId: course._id,
         topic,
         maximumQuestions: MAXIMUM_QUESTIONS,
@@ -106,7 +107,7 @@ export function QuizExperience({ studentId, courses }) {
     setError("");
     setStorageWarning("");
     try {
-      const session = await resumeQuizSession(sessionId, studentId);
+      const session = await resumeQuizSession(sessionId, studentId, token);
       setQuiz({
         sessionId: session.session_id,
         courseId: course._id,
@@ -135,6 +136,7 @@ export function QuizExperience({ studentId, courses }) {
     try {
       const result = await submitQuizAnswer(quiz.sessionId, {
         studentId,
+        token,
         questionId: quiz.question.question_id,
         selectedOption,
       });
@@ -250,6 +252,11 @@ export function QuizExperience({ studentId, courses }) {
               <div className="quiz-question" role="heading" aria-level={3}>
                 {renderFormattedText(quiz.question.question_text)}
               </div>
+              {quiz.question.source && (
+                <p className="item-meta">
+                  Source: {quiz.question.source.filename} · Page {quiz.question.source.page}
+                </p>
+              )}
               <fieldset className="quiz-options" disabled={loading}>
                 <legend className="sr-only">Choose one answer</legend>
                 {quiz.question.options.map((option, index) => (
@@ -289,6 +296,12 @@ export function QuizExperience({ studentId, courses }) {
                 {feedback.is_correct ? "Correct" : "Not quite"}
               </p>
               <div className="quiz-explanation">{renderFormattedText(feedback.explanation)}</div>
+              {feedback.source && (
+                <p className="item-meta">
+                  Source: {feedback.source.filename} · Page {feedback.source.page}
+                  <br />“{feedback.source.quote}”
+                </p>
+              )}
               {feedback.status === "completed" ? (
                 <div className="quiz-completion">
                   <p>

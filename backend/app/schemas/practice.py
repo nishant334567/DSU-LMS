@@ -25,6 +25,10 @@ class GeneratedQuestion(IdentifiedDocument):
 
     explanation: str = Field(min_length=1)
     source_resource_id: Optional[Identifier] = None
+    source_chunk_id: Optional[Identifier] = None
+    source_quote: Optional[str] = None
+    source_filename: Optional[str] = None
+    source_page: Optional[int] = None
     generated_at: datetime
 
 

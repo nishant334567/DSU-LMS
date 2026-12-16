@@ -154,10 +154,13 @@ export async function fetchDashboard(studentId, signal) {
   return response.json();
 }
 
-async function postJson(url, body, fallbackMessage) {
+async function postJson(url, body, fallbackMessage, token) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(body),
   });
   let data;
@@ -172,7 +175,7 @@ async function postJson(url, body, fallbackMessage) {
   return data;
 }
 
-export function startQuizSession({ studentId, courseId, topic, maximumQuestions }) {
+export function startQuizSession({ studentId, courseId, topic, maximumQuestions, token }) {
   return postJson(
     "/api/v1/quiz/sessions",
     {
@@ -182,13 +185,15 @@ export function startQuizSession({ studentId, courseId, topic, maximumQuestions 
       maximum_questions: maximumQuestions,
     },
     "Could not start a quiz. Please try again.",
+    token,
   );
 }
 
-export async function resumeQuizSession(sessionId, studentId) {
+export async function resumeQuizSession(sessionId, studentId, token) {
   const fallbackMessage = "Could not resume this quiz. Please try again.";
   const response = await fetch(
     `/api/v1/quiz/sessions/${encodeURIComponent(sessionId)}?student_id=${encodeURIComponent(studentId)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
   );
   let data;
   try {
@@ -202,7 +207,7 @@ export async function resumeQuizSession(sessionId, studentId) {
   return data;
 }
 
-export function submitQuizAnswer(sessionId, { studentId, questionId, selectedOption }) {
+export function submitQuizAnswer(sessionId, { studentId, questionId, selectedOption, token }) {
   return postJson(
     `/api/v1/quiz/sessions/${encodeURIComponent(sessionId)}/answers`,
     {
@@ -211,5 +216,6 @@ export function submitQuizAnswer(sessionId, { studentId, questionId, selectedOpt
       selected_option: selectedOption,
     },
     "Could not submit your answer. Please try again.",
+    token,
   );
 }

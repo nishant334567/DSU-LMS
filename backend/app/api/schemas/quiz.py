@@ -13,11 +13,17 @@ class QuizSessionStartRequest(SeedModel):
     maximum_questions: int = Field(gt=0)
 
 
+class QuizSourceReference(SeedModel):
+    filename: str
+    page: int
+
+
 class QuizQuestionResponse(SeedModel):
     question_id: Identifier
     question_text: str = Field(min_length=1)
     options: list[str] = Field(min_length=4, max_length=4)
     difficulty: Difficulty
+    source: QuizSourceReference
 
 
 class QuizSessionStartResponse(SeedModel):
@@ -34,6 +40,10 @@ class QuizAnswerRequest(SeedModel):
     selected_option: int = Field(ge=0, lt=4)
 
 
+class QuizSource(QuizSourceReference):
+    quote: str
+
+
 class QuizAnswerResponse(SeedModel):
     session_id: Identifier
     question_id: Identifier
@@ -41,3 +51,4 @@ class QuizAnswerResponse(SeedModel):
     explanation: str = Field(min_length=1)
     status: Literal["in_progress", "completed"]
     next_question: Optional[QuizQuestionResponse] = None
+    source: Optional[QuizSource] = None

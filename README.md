@@ -65,8 +65,11 @@ reads it from the sibling `../RAG/.env` file by default. Override the latter
 with `RAG_ENV_FILE` and the service URL with `RAG_BASE_URL` when needed. The
 key stays on the backend. The RAG index uses the LMS course's `_id` and either
 the exact selected topic text or the reserved `__course_wide__` topic for
-course-wide documents. Topic retrieval is not implemented yet; when added, it
-must query both the selected topic and `__course_wide__` and combine results.
+course-wide documents. Topic quizzes retrieve both kinds of material, require
+an authenticated student in the course's department, and show a source for
+each question and a supporting quote after the answer. A model checks each
+question against its source; if the check fails, generation retries once.
+This is not a guarantee of correctness. A quiz cannot start without material.
 Changing a course topic later does not retag previously uploaded documents.
 
 ## Seed document schemas
@@ -82,10 +85,3 @@ JSON-compatible seed documents, use `model_dump(mode="json", by_alias=True,
 exclude_unset=True)`. MongoDB integration must explicitly choose a storage
 representation for date-only values and handle MongoDB-generated IDs for
 assessment results; neither is configured here.
-
-To validate the schemas against the seed files:
-
-```sh
-cd backend
-python -m unittest discover -s tests
-```

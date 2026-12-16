@@ -1,41 +1,47 @@
 # DSU-LMS / LENA — Next Steps
 
-## Goal
-
-Complete **MVP1**: faculty can create a profile, launch a course with topics and
-study material, and enroll students; a student can pick up that course, take a
-short adaptive topic quiz, see formatted questions and feedback, and come back
-later to the saved score and updated mastery.
-
 ## Current state
 
-- The dashboard lists enrolled courses and starts or resumes a five-question
-  topic quiz. The quiz view collects an answer, shows correctness and an
-  explanation, then the next question or a final score.
-- The quiz graph loads the student and topic, picks difficulty from BKT
-  mastery, generates a multiple-choice question from course material, evaluates
-  the answer, and writes the new mastery to `student_topic_mastery`.
-- Questions shown to the student omit `correct_option`. Active sessions resume
-  from a MongoDB LangGraph checkpoint after the student enters their ID again.
-- Questions, options, and explanations preserve line breaks and render fenced
-  code blocks in monospace.
-- A finished quiz exists only in that checkpoint and the on-screen score. It is
-  not saved as its own record, and the dashboard does not show practice results
-  or topic mastery.
+- Students and faculty sign in with Google and complete a profile. Faculty can
+  create courses and topics and upload course-wide or topic-specific PDFs.
+- Topic quizzes use retrieved course material, show a source for each question,
+  and show the supporting passage with answer feedback. A model reviews each
+  question against its source.
+- Quiz sessions use MongoDB checkpoints and update topic mastery. Course access
+  currently relies on matching departments, not explicit enrollment.
+- There is no AI tutor yet. Completed quiz scores are not saved as separate
+  results or shown on the dashboard.
 
 ## Next steps
 
-1. **Save a finished quiz and show it.** When a session completes, store one
-   record with student, course, topic, score, question count, and timestamps.
-   Do not reuse `QuizAttempt`; that model requires a scheduled assessment.
-   Return the saved score from the completion response, and show the latest
-   result for that topic after the student leaves the quiz.
-2. **Add Student and Faculty profiles (MVP1, no full auth).** Add minimal
-   endpoints and a simple Student / Faculty switcher on the frontend to create
-   or select a `Student` or `Faculty` profile by ID—skipping login, passwords,
-   and JWTs for MVP1.
-3. **Let faculty launch courses, topics, and study material.** Add a basic
-   faculty view and endpoints to create a `Course` with `topics`, upload a PDF
-   into `learning_resources.file_data` (reused directly by quiz generation),
-   and enroll students (or let students enroll in available courses) so the new
-   course and topics appear on the student dashboard for adaptive quizzes.
+1. **Connect RAG to an AI tutor.** Add a student-facing tutor for questions
+   about a course and topic. Authorize the student on the backend before
+   retrieving topic-specific and course-wide material; keep the RAG key
+   server-side. Ground answers in the retrieved passages, show sources, and
+   clearly report when material is missing or does not support an answer.
+2. **Speed up quizzes without weakening grounding.** Measure retrieval, question
+   generation, review, and total response time. Explore parallel retrieval and
+   reuse of course material within a session, while preserving topic isolation,
+   fresh uploads, adaptive difficulty, and source verification. Show answer
+   feedback promptly rather than making students wait for the next question.
+3. **Make quiz failures recoverable.** Handle malformed model responses without
+   permanently ending the session, preserve answer feedback on resume, and
+   align retrieval and model deadlines with the frontend request timeout.
+   Verify the complete flow with uploaded material and unavailable services.
+4. **Save quiz results and show progress.** Store completed session scores,
+   question counts, course, topic, student, and timestamps. Show the latest
+   result and topic mastery on the dashboard; avoid creating duplicate results
+   if completion is retried.
+5. **Add explicit course enrollment.** Let faculty enroll students or provide
+   a student enrollment flow. Authorize quizzes, tutoring, and course material
+   against enrollment instead of department membership alone.
+6. **Improve document management.** Make ingestion failures and readiness clear,
+   and define how edits to topics, document replacement, and deletion update
+   indexed material so citations and retrieval stay accurate.
+
+## Later
+
+- Allow faculty to configure course- and topic-specific instructions for
+  quizzes and tutoring.
+- Explore hands-on topic sandboxes, additional material formats, and bulk course
+  ingestion when those use cases are needed.
