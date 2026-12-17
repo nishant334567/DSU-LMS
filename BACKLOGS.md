@@ -12,3 +12,10 @@ RAG now=> text
 later audio, images, videos
 
 later when we start to onboard the courses , we would need bulk upload. consider airflow for that use case
+
+read ab out jane street socratic tutor
+
+what if refill needs to be called?
+
+all the topics goes for loading ...(only one should go)
+

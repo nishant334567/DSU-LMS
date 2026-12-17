@@ -32,6 +32,7 @@ class QuizSessionStartResponse(SeedModel):
     maximum_questions: int = Field(gt=0)
     correct_answers: int = Field(ge=0)
     question: QuizQuestionResponse
+    generation_time_seconds: Optional[float] = None
 
 
 class QuizAnswerRequest(SeedModel):
