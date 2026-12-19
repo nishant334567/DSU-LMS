@@ -19,11 +19,9 @@
    retrieving topic-specific and course-wide material; keep the RAG key
    server-side. Ground answers in the retrieved passages, show sources, and
    clearly report when material is missing or does not support an answer.
-2. **Speed up quizzes without weakening grounding.** Measure retrieval, question
-   generation, review, and total response time. Explore parallel retrieval and
-   reuse of course material within a session, while preserving topic isolation,
-   fresh uploads, adaptive difficulty, and source verification. Show answer
-   feedback promptly rather than making students wait for the next question.
+2. **Create quiz questions during document ingestion only.** Pre-generate and
+   store source-grounded questions as course documents are ingested, then serve
+   the stored questions during quizzes.
 3. **Make quiz failures recoverable.** Handle malformed model responses without
    permanently ending the session, preserve answer feedback on resume, and
    align retrieval and model deadlines with the frontend request timeout.
