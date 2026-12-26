@@ -85,6 +85,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .badge { border-radius: 6px; padding: 5px 8px; color: #68816c; background: #eff5ed; font-size: 10px; font-weight: 700; text-transform: capitalize; }
 .mastery-card { background: #fcfcf8; }
 .heat-callout { margin-top: 16px; }
+.tutor-thread { display: grid; gap: 12px; margin: 18px 0 4px; }
+.tutor-turn { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.55; }
+.tutor-turn.is-student { justify-self: end; max-width: 80%; background: #eef4ec; color: #245c48; }
+.tutor-turn.is-tutor { background: #fcfcf8; border: 1px solid #f0f2ed; }
+.tutor-unsupported { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #a3672b; }
+.tutor-source { margin-top: 8px; }
+.tutor-source summary { cursor: pointer; }
+.tutor-form { display: flex; gap: 10px; align-items: end; margin-top: 16px; }
+.tutor-form textarea { flex: 1; resize: vertical; border: 1px solid #dfe6dc; border-radius: 9px; padding: 10px 12px; font: inherit; font-size: 14px; }
 .heat-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0 10px; font-size: 12px; color: #6f766c; }
 .heat-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .heat-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }

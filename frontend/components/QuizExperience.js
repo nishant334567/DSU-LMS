@@ -7,28 +7,13 @@ import {
   submitQuizAnswer,
 } from "../lib/api";
 import { formatMastery } from "../lib/format";
+import { FormattedText } from "./FormattedText";
 import { Card, SectionHeader } from "./ui";
 
 const MAXIMUM_QUESTIONS = 5;
 
 function sessionStorageKey(studentId, courseId, topic) {
   return `lena:quiz-session:${encodeURIComponent(studentId)}:${encodeURIComponent(courseId)}:${encodeURIComponent(topic)}`;
-}
-
-function renderFormattedText(text) {
-  if (!text) return null;
-  const parts = String(text).split(/(```(?:\w+)?\n?[\s\S]*?```)/g);
-  return parts.map((part, index) => {
-    const match = part.match(/^```(?:\w+)?\n?([\s\S]*?)```$/);
-    if (match) {
-      return (
-        <pre className="quiz-code" key={index}>
-          <code>{match[1].replace(/\n$/, "")}</code>
-        </pre>
-      );
-    }
-    return part ? <span key={index}>{part}</span> : null;
-  });
 }
 
 export function QuizExperience({ studentId, token, courses, onComplete }) {
@@ -252,7 +237,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
           {!feedback ? (
             <>
               <div className="quiz-question" role="heading" aria-level={3}>
-                {renderFormattedText(quiz.question.question_text)}
+                <FormattedText text={quiz.question.question_text} />
               </div>
               {quiz.question.source && (
                 <p className="item-meta">
@@ -274,7 +259,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
                       value={index}
                     />
                     <span className="quiz-option-letter">{String.fromCharCode(65 + index)}</span>
-                    <span className="quiz-option-text">{renderFormattedText(option)}</span>
+                    <span className="quiz-option-text"><FormattedText text={option} /></span>
                   </label>
                 ))}
               </fieldset>
@@ -297,7 +282,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
               <p className={`quiz-result${feedback.is_correct ? " is-correct" : " is-incorrect"}`}>
                 {feedback.is_correct ? "Correct" : "Not quite"}
               </p>
-              <div className="quiz-explanation">{renderFormattedText(feedback.explanation)}</div>
+              <div className="quiz-explanation"><FormattedText text={feedback.explanation} /></div>
               {feedback.source && (
                 <p className="item-meta">
                   Source: {feedback.source.filename} · Page {feedback.source.page}

@@ -4,6 +4,7 @@ import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CoursePerformance, Overview, RecentActivity, TopicMastery, UpcomingAssessments, Welcome } from "../components/DashboardSections";
 import { QuizExperience } from "../components/QuizExperience";
+import { AiTutor } from "../components/AiTutor";
 import { ClassMastery } from "../components/ClassMastery";
 import { CourseDocuments } from "../components/CourseDocuments";
 import { Card, LoadingState, SectionHeader } from "../components/ui";
@@ -500,6 +501,7 @@ export default function DashboardPage() {
               courses={dashboard.enrolled_courses}
               onComplete={() => loadQuizProgress(dashboard.student._id, auth.token)}
             />
+            <AiTutor studentId={dashboard.student._id} token={auth.token} courses={dashboard.enrolled_courses} />
             <div className="dashboard-grid">
               <div className="dashboard-column"><CoursePerformance courses={dashboard.course_performance} /><RecentActivity events={dashboard.recent_learning_activity} /></div>
               <div className="dashboard-column"><UpcomingAssessments assessments={dashboard.upcoming_assessments} /><TopicMastery progress={quizProgress} /></div>

@@ -235,3 +235,12 @@ export function fetchMasteryHeatmap(token, courseId, signal) {
     "Could not load class mastery.",
   );
 }
+
+export function askTutor({ studentId, token, courseId, topic, question, history }) {
+  return postJson(
+    "/api/v1/tutor/ask",
+    { student_id: studentId, course_id: courseId, topic, question, history },
+    "The tutor could not answer. Please try again.",
+    token,
+  );
+}

@@ -14,6 +14,7 @@ from app.api.courses import router as courses_router
 from app.api.documents import router as documents_router
 from app.api.quiz import router as quiz_router
 from app.api.students import router as students_router
+from app.api.tutor import router as tutor_router
 from app.mongodb import create_checkpoint_saver
 
 
@@ -37,6 +38,7 @@ app.include_router(documents_router)
 app.include_router(analytics_router)
 app.include_router(students_router)
 app.include_router(quiz_router)
+app.include_router(tutor_router)
 
 
 @app.get("/")

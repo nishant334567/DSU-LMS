@@ -85,6 +85,33 @@ class FakeGenerator:
         ]
 
 
+class FakeStructuredLLM:
+    """Stands in for a chat model: returns a fixed structured reply and keeps the prompts."""
+
+    def __init__(self, **reply) -> None:
+        self.reply, self.prompts = reply, []
+
+    def with_structured_output(self, schema):
+        self.schema = schema
+        return self
+
+    async def ainvoke(self, messages):
+        self.prompts.append([message.content for message in messages])
+        return self.schema(**self.reply)
+
+
+def fake_rag_chunks(calls: list, chunks_per_topic: int = 1, text: str = "x" * 700):
+    """Return a fake rag_request that serves chunks for whatever course and topic is asked."""
+    async def rag_request(method, path, json):
+        calls.append(json)
+        return {"chunks": [
+            {"chunk_id": f"c-{json['topic_id']}-{i}", "doc_id": "d1", "text": text, "source": "notes.pdf",
+             "page": i + 1, "course_id": json["course_id"], "topic_id": json["topic_id"], "score": 0.9}
+            for i in range(chunks_per_topic)
+        ]}
+    return rag_request
+
+
 @pytest.fixture(autouse=True)
 async def clean_db():
     """Start every test from an empty database."""

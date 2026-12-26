@@ -16,27 +16,23 @@
   shows topic mastery with the latest score, and the completion screen shows
   how mastery moved.
 - Faculty see a class mastery heatmap (students vs topics) per course.
-- There is no AI tutor yet.
+- Students can ask a grounded AI tutor about a topic; answers cite source
+  pages and say so when the material does not cover the question.
 
 ## Next steps
 
-1. **Connect RAG to an AI tutor.** Add a student-facing tutor for questions
-   about a course and topic. Authorize the student on the backend before
-   retrieving topic-specific and course-wide material; keep the RAG key
-   server-side. Ground answers in the retrieved passages, show sources, and
-   clearly report when material is missing or does not support an answer.
-2. **Let faculty review the question bank.** Questions are stored as
+1. **Let faculty review the question bank.** Questions are stored as
    `unreviewed`. Add a Course Studio view where faculty approve or reject them
    (approved questions are already served first, rejected ones never), and add
    a model check of each question against its source before it is served.
-3. **Make quiz failures recoverable.** Handle malformed model responses without
+2. **Make quiz failures recoverable.** Handle malformed model responses without
    permanently ending the session, preserve answer feedback on resume, and
    align retrieval and model deadlines with the frontend request timeout.
    Verify the complete flow with uploaded material and unavailable services.
-4. **Add explicit course enrollment.** Let faculty enroll students or provide
+3. **Add explicit course enrollment.** Let faculty enroll students or provide
    a student enrollment flow. Authorize quizzes, tutoring, and course material
    against enrollment instead of department membership alone.
-5. **Improve document management.** Make ingestion failures and readiness clear,
+4. **Improve document management.** Make ingestion failures and readiness clear,
    and define how edits to topics, document replacement, and deletion update
    indexed material so citations and retrieval stay accurate.
 

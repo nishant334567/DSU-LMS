@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, status
 from langgraph.types import Command
-from openai import APIStatusError, OpenAIError
 
+from app.access import authorized_course, authorized_topic
 from app.adaptive_quiz.services.prefetch_service import plan_prefetch, run_prefetch
 from app.adaptive_quiz.state import AdaptiveQuizState
 from app.api.auth import require_session
@@ -24,32 +24,17 @@ from app.api.schemas.quiz import (
     QuizSource,
     QuizSourceReference,
 )
-from app.llm.client import LLMConfigurationError
-from app.mongodb import db
+from app.llm.errors import llm_errors_as_http
 
 
 router = APIRouter(prefix="/api/v1/quiz", tags=["quiz"])
-
-
-async def _authorized_course(student_id: str, course_id: str) -> dict[str, Any]:
-    student = await db.students.find_one({"_id": student_id}, {"_id": 1, "department": 1})
-    if student is None:
-        raise HTTPException(status_code=404, detail="Student not found")
-    course = await db.courses.find_one({"_id": course_id}, {"topics": 1, "department": 1})
-    if course is None:
-        raise HTTPException(status_code=404, detail="Course not found")
-    student_dept = (student.get("department") or "").strip().lower()
-    course_dept = (course.get("department") or "").strip().lower()
-    if not student_dept or not course_dept or student_dept != course_dept:
-        raise HTTPException(status_code=403, detail="Course does not belong to student's department")
-    return course
 
 
 async def _authorize_session_course(student_id: str, state: dict[str, Any]) -> None:
     course_id = state.get("course_id")
     if not isinstance(course_id, str) or not course_id:
         raise HTTPException(status_code=500, detail="Quiz session has no course")
-    await _authorized_course(student_id, course_id)
+    await authorized_course(student_id, course_id)
 
 
 def _question_source(question: Any) -> QuizSource | None:
@@ -141,24 +126,9 @@ async def _invoke_graph(
     input_value: AdaptiveQuizState | Command | None,
     config: dict[str, dict[str, str]],
 ) -> dict[str, Any]:
-    try:
+    """Run the quiz graph, reporting LLM failures as HTTP errors."""
+    with llm_errors_as_http():
         return await graph.ainvoke(input_value, config=config)
-    except LLMConfigurationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
-        ) from error
-    except OpenAIError as error:
-        detail = "LLM provider request failed. Check LLM_MODEL, LLM_BASE_URL, and the API key."
-        if isinstance(error, APIStatusError) and error.status_code == 404:
-            detail = (
-                "The LLM provider could not find this model. Check that LLM_MODEL "
-                "matches a model available at LLM_BASE_URL."
-            )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=detail,
-        ) from error
 
 
 @router.post(
@@ -173,12 +143,7 @@ async def start_quiz_session(
     authorization: str | None = Header(default=None),
 ) -> QuizSessionStartResponse:
     require_session(authorization, "student", request.student_id)
-    course = await _authorized_course(request.student_id, request.course_id)
-    if request.topic not in (course.get("topics") or []):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Topic is not part of this course",
-        )
+    await authorized_topic(request.student_id, request.course_id, request.topic)
 
     session_id = str(uuid4())
     initial_state: AdaptiveQuizState = {

@@ -73,6 +73,19 @@ must cite a valid source passage, but no model yet reviews them against it, so
 this is not a guarantee of correctness. A quiz cannot start without material.
 Changing a course topic later does not retag previously uploaded documents.
 
+### AI tutor
+
+Students can ask questions about a course topic from the AI tutor card on
+their dashboard (`POST /api/v1/tutor/ask`). The backend checks the student's
+session and course access before retrieving anything, then retrieves the
+topic and course-wide passages most relevant to the question. The model must
+answer only from those passages and cite them; answers show their source
+pages. When no material exists, or the model cites nothing valid, the tutor
+says the material doesn't cover the question instead of answering. The
+explanation is pitched to the student's mastery level for the topic, and the
+last few turns are sent along for follow-up questions. Conversations are not
+stored.
+
 ### Class mastery heatmap
 
 The Class mastery button on a faculty course opens a heatmap of every student
