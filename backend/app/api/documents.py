@@ -1,11 +1,20 @@
+"""Faculty course documents and question bank API.
+
+Uploads PDFs to the RAG service, tracks their ingestion status, and once a
+document finishes ingesting, fills the question bank for the topics it covers
+in the background, so quizzes can start from ready-made questions.
+"""
+
 import logging
 from datetime import datetime, timezone
 from typing import Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPException, UploadFile, status
 from pymongo.errors import PyMongoError
 
+from app.adaptive_quiz.services.material_service import invalidate_course
+from app.adaptive_quiz.services.question_bank import counts_by_difficulty, top_up
 from app.api.auth import decode_app_token
 from app.api.courses import COURSE_WIDE_TOPIC_ID
 from app.mongodb import db
@@ -94,9 +103,12 @@ async def upload_document(
 
 @router.get("/{course_id}/documents/{document_id}/status")
 async def document_status(
-    course_id: str, document_id: str, authorization: str | None = Header(default=None)
+    course_id: str,
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    await require_course_owner(course_id, authorization)
+    course = await require_course_owner(course_id, authorization)
     document = await db.course_documents.find_one({"_id": document_id, "course_id": course_id})
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -107,4 +119,52 @@ async def document_status(
         {"_id": document_id, "course_id": course_id},
         {"$set": {"status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}},
     )
+    if result["status"] == "completed" and await _claim_bank_fill(document_id):
+        background_tasks.add_task(fill_question_bank, course_id, _covered_topics(course, document["topic_id"]), document_id)
     return {"document_id": document_id, "status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}
+
+
+@router.get("/{course_id}/question-bank")
+async def question_bank_counts(course_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Return how many usable bank questions each topic has per difficulty."""
+    course = await require_course_owner(course_id, authorization)
+    return {topic: await counts_by_difficulty(course_id, topic) for topic in course.get("topics", [])}
+
+
+@router.post("/{course_id}/question-bank/refill", status_code=status.HTTP_202_ACCEPTED)
+async def refill_question_bank(
+    course_id: str, background_tasks: BackgroundTasks, authorization: str | None = Header(default=None)
+) -> dict[str, Any]:
+    """Top up every topic's bank in the background, for material ingested before the bank existed."""
+    course = await require_course_owner(course_id, authorization)
+    background_tasks.add_task(fill_question_bank, course_id, course.get("topics", []))
+    return {"status": "queued"}
+
+
+async def fill_question_bank(course_id: str, topics: list[str], document_id: str | None = None) -> None:
+    """Top up the bank for each topic and record the outcome on the document, if one is given."""
+    invalidate_course(course_id)
+    added, failed = 0, []
+    for topic in topics:
+        try:
+            added += await top_up(course_id, topic)
+        except Exception:
+            logger.exception("Could not fill the question bank for %s / %s", course_id, topic)
+            failed.append(topic)
+    if document_id is not None:
+        outcome = {"status": "failed" if failed else "ready", "added": added, "failed_topics": failed}
+        await db.course_documents.update_one({"_id": document_id}, {"$set": {"question_bank": outcome}})
+
+
+async def _claim_bank_fill(document_id: str) -> bool:
+    """Mark a document's bank fill as queued; False if it was already queued once."""
+    result = await db.course_documents.update_one(
+        {"_id": document_id, "question_bank": {"$exists": False}},
+        {"$set": {"question_bank": {"status": "queued"}}},
+    )
+    return result.modified_count == 1
+
+
+def _covered_topics(course: dict[str, Any], topic_id: str) -> list[str]:
+    """Return the topics a document's material applies to."""
+    return list(course.get("topics", [])) if topic_id == COURSE_WIDE_TOPIC_ID else [topic_id]

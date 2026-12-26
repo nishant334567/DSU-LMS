@@ -1,48 +1,66 @@
-"""Question-generation node for the adaptive quiz workflow."""
+"""Question-selection node for the adaptive quiz workflow.
 
+Serves the next question at the target difficulty from the fastest source that
+has one: this session's prefetched question, then an unseen bank question, then
+a live generation, then the bank at the nearest other difficulty.
+"""
+
+import logging
 from typing import Any
 
+from app.adaptive_quiz.policy import FALLBACK_ORDER
+from app.adaptive_quiz.services.prefetch_service import take_candidate
+from app.adaptive_quiz.services.question_bank import add_questions, serve_by_id, serve_unseen, to_state
 from app.adaptive_quiz.services.question_service import QuestionGenerationService
 from app.adaptive_quiz.state import AdaptiveQuizState
+from app.schemas.practice import BankQuestion, Difficulty
 
-_DIFFICULTY_FALLBACK: dict[str, tuple[str, ...]] = {
-    "easy": ("easy", "medium", "hard"),
-    "medium": ("medium", "hard", "easy"),
-    "hard": ("hard", "medium", "easy"),
-}
-
-
-def _pop_question(
-    pool: list[dict[str, Any]],
-    target_difficulty: str,
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Select and remove the best-matching difficulty question from the pool."""
-    order = _DIFFICULTY_FALLBACK.get(target_difficulty, ("medium", "easy", "hard"))
-    for difficulty in order:
-        for idx, question in enumerate(pool):
-            if question.get("difficulty") == difficulty:
-                return question, pool[:idx] + pool[idx + 1 :]
-    return pool[0], pool[1:]
+logger = logging.getLogger(__name__)
 
 
 async def generate_question(state: AdaptiveQuizState) -> dict[str, Any]:
-    """Serve the next difficulty-matched question from the session pool."""
-    pool = list(state.get("question_pool") or [])
-    if not pool:
-        remaining = max(1, state["maximum_questions"] - state.get("question_count", 0))
-        try:
-            generated = await QuestionGenerationService().generate_question_pool(
-                state["course_id"],
-                state["topic_id"],
-                remaining,
-            )
-        except ValueError as error:
-            return {"session_status": "error", "next_action": "error", "error": str(error)}
-        pool = [q.model_dump(by_alias=True, mode="json") for q in generated]
+    """Pick the next question for the session and record it as seen by the student."""
+    difficulty = state["current_difficulty"]
+    question = await take_candidate(state["session_id"], state["student_id"], difficulty)
+    question = question or await _from_bank(state, difficulty)
 
-    question, remaining_pool = _pop_question(pool, state["current_difficulty"])
+    live_error: Exception | None = None
+    if question is None:
+        try:
+            question = await _generate_live(state, difficulty)
+        except Exception as error:
+            logger.warning("Live question generation failed for session %s: %s", state["session_id"], error)
+            live_error = error
+
+    for fallback in FALLBACK_ORDER[difficulty][1:]:
+        question = question or await _from_bank(state, fallback)
+
+    if question is None:
+        if live_error is not None and not isinstance(live_error, ValueError):
+            raise live_error
+        return {
+            "session_status": "error",
+            "next_action": "error",
+            "error": str(live_error or "No questions are available for this topic yet"),
+        }
     return {
-        "question_pool": remaining_pool,
-        "question_id": question["_id"],
-        "current_question": question,
+        "question_id": question.id,
+        "current_question": to_state(question),
+        "asked_concepts": [*state.get("asked_concepts", []), question.subtopic],
     }
+
+
+async def _from_bank(state: AdaptiveQuizState, difficulty: Difficulty) -> BankQuestion | None:
+    """Serve an unseen bank question at the given difficulty."""
+    return await serve_unseen(
+        state["student_id"], state["course_id"], state["topic_id"], difficulty, state["session_id"]
+    )
+
+
+async def _generate_live(state: AdaptiveQuizState, difficulty: Difficulty) -> BankQuestion | None:
+    """Generate one question now, keep it in the bank, and serve it."""
+    questions = await QuestionGenerationService().generate(
+        state["course_id"], state["topic_id"], {difficulty: 1}, state.get("asked_concepts", [])
+    )
+    [question] = await add_questions(questions[:1], "live", state["session_id"])
+    return await serve_by_id(state["student_id"], question.id, state["session_id"])

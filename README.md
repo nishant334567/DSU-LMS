@@ -47,7 +47,7 @@ npm run dev
 Open `http://localhost:3000` and enter a student ID from the seed data.
 Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
 starting Next.js if the backend runs elsewhere. The proxy timeout is three minutes
-to allow for quiz question generation. Performance combines published
+in case a quiz question has to be generated live. Performance combines published
 marks by total marks; topic-level insights are unavailable from the current API.
 This prototype is intended for fictional data only.
 
@@ -67,10 +67,47 @@ key stays on the backend. The RAG index uses the LMS course's `_id` and either
 the exact selected topic text or the reserved `__course_wide__` topic for
 course-wide documents. Topic quizzes retrieve both kinds of material, require
 an authenticated student in the course's department, and show a source for
-each question and a supporting quote after the answer. A model checks each
-question against its source; if the check fails, generation retries once.
-This is not a guarantee of correctness. A quiz cannot start without material.
+each question and a supporting quote after the answer. Generated questions
+must cite a valid source passage, but no model yet reviews them against it, so
+this is not a guarantee of correctness. A quiz cannot start without material.
 Changing a course topic later does not retag previously uploaded documents.
+
+### Question bank and prefetch
+
+Quiz answers return quickly because questions are prepared ahead of time:
+
+- **Bank at ingestion:** when a document's status check first sees
+  `completed`, the backend fills the `question_bank` collection in the
+  background up to 4 easy, 4 medium and 4 hard questions per topic it covers
+  (`unreviewed`). For material ingested earlier, faculty can call
+  `POST /api/v1/courses/{course_id}/question-bank/refill`;
+  `GET /api/v1/courses/{course_id}/question-bank` shows the counts.
+- **Prefetch:** whenever a question is shown, the API predicts the next
+  difficulty for a right and a wrong answer (BKT) and generates one question
+  for each in the background. Slots live in `quiz_prefetch` by session, so a
+  resumed session finds them. The last question gets no prefetch.
+- **Serving order:** the session's prefetched question (waiting up to 5
+  seconds if it is still generating), then an unseen bank question, then a
+  live generation, then the bank at the nearest other difficulty.
+- **Nothing is wasted:** every live question is stored in the bank, so an
+  unused or late prefetch serves later sessions.
+- **Never twice:** `student_seen_questions` records each question served to a
+  student under a unique index.
+
+Retrieved material is cached per topic for 10 minutes and refreshed when new
+material finishes ingesting.
+
+## Run the tests
+
+The backend tests use a real MongoDB in a throwaway `DSU-LMS-test` database
+and a fake LLM, so no API key or RAG service is needed:
+
+```sh
+docker run -d --name lena-mongo -p 27017:27017 mongo:7   # if MongoDB isn't running
+python -m pip install -r backend/requirements-dev.txt
+cd backend
+python -m pytest
+```
 
 ## Seed document schemas
 

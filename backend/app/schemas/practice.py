@@ -1,3 +1,4 @@
+"""Practice question and attempt documents."""
 
 from datetime import datetime
 from typing import Literal, Optional
@@ -8,6 +9,7 @@ from app.schemas.base import IdentifiedDocument, Identifier
 
 
 Difficulty = Literal["easy", "medium", "hard"]
+ReviewStatus = Literal["unreviewed", "approved", "rejected"]
 
 
 class GeneratedQuestion(IdentifiedDocument):
@@ -30,6 +32,14 @@ class GeneratedQuestion(IdentifiedDocument):
     source_filename: Optional[str] = None
     source_page: Optional[int] = None
     generated_at: datetime
+
+
+class BankQuestion(GeneratedQuestion):
+    """A generated question kept in a topic's question bank for reuse."""
+
+    origin: Literal["ingestion", "live"]
+    review_status: ReviewStatus = "unreviewed"
+    session_id: Optional[Identifier] = None
 
 
 class PracticeAttempt(IdentifiedDocument):

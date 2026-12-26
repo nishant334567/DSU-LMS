@@ -5,8 +5,11 @@
 - Students and faculty sign in with Google and complete a profile. Faculty can
   create courses and topics and upload course-wide or topic-specific PDFs.
 - Topic quizzes use retrieved course material, show a source for each question,
-  and show the supporting passage with answer feedback. A model reviews each
-  question against its source.
+  and show the supporting passage with answer feedback.
+- Questions come from a per-topic question bank filled at ingestion and from a
+  background prefetch of the next question for both possible answers, so
+  answers return without waiting for the LLM. Each student sees a question at
+  most once.
 - Quiz sessions use MongoDB checkpoints and update topic mastery. Course access
   currently relies on matching departments, not explicit enrollment.
 - There is no AI tutor yet. Completed quiz scores are not saved as separate
@@ -19,9 +22,10 @@
    retrieving topic-specific and course-wide material; keep the RAG key
    server-side. Ground answers in the retrieved passages, show sources, and
    clearly report when material is missing or does not support an answer.
-2. **Create quiz questions during document ingestion only.** Pre-generate and
-   store source-grounded questions as course documents are ingested, then serve
-   the stored questions during quizzes.
+2. **Let faculty review the question bank.** Questions are stored as
+   `unreviewed`. Add a Course Studio view where faculty approve or reject them
+   (approved questions are already served first, rejected ones never), and add
+   a model check of each question against its source before it is served.
 3. **Make quiz failures recoverable.** Handle malformed model responses without
    permanently ending the session, preserve answer feedback on resume, and
    align retrieval and model deadlines with the frontend request timeout.

@@ -1,3 +1,5 @@
+"""LENA FastAPI application: routers, quiz graph and MongoDB indexes."""
+
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -5,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.adaptive_quiz.graph import build_adaptive_quiz_graph
+from app.adaptive_quiz.services import prefetch_service, question_bank
 from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
 from app.api.documents import router as documents_router
@@ -16,6 +19,8 @@ from app.mongodb import create_checkpoint_saver
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     checkpoint_client, checkpointer = await asyncio.to_thread(create_checkpoint_saver)
+    await question_bank.ensure_indexes()
+    await prefetch_service.ensure_indexes()
     try:
         app.state.quiz_graph = build_adaptive_quiz_graph(checkpointer)
         yield

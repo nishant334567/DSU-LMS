@@ -1,10 +1,18 @@
+"""Adaptive quiz API: start, resume and answer quiz sessions.
+
+Each handler checks the student's session token and course access, drives the
+LangGraph quiz, and, whenever a question is shown, schedules a background
+prefetch of the next question so the following answer returns quickly.
+"""
+
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request, status
 from langgraph.types import Command
 from openai import APIStatusError, OpenAIError
 
+from app.adaptive_quiz.services.prefetch_service import plan_prefetch, run_prefetch
 from app.adaptive_quiz.state import AdaptiveQuizState
 from app.api.auth import decode_app_token
 from app.api.schemas.quiz import (
@@ -127,6 +135,13 @@ def _raise_if_graph_error(result: dict[str, Any]) -> None:
         )
 
 
+async def _prefetch_next(background_tasks: BackgroundTasks, state: dict[str, Any]) -> None:
+    """Schedule generation of the next question for both possible answers."""
+    job = await plan_prefetch(state)
+    if job is not None:
+        background_tasks.add_task(run_prefetch, job)
+
+
 async def _invoke_graph(
     graph: Any,
     input_value: AdaptiveQuizState | Command | None,
@@ -160,6 +175,7 @@ async def _invoke_graph(
 async def start_quiz_session(
     request: QuizSessionStartRequest,
     http_request: Request,
+    background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizSessionStartResponse:
     _require_student(authorization, request.student_id)
@@ -193,6 +209,7 @@ async def start_quiz_session(
             detail="Quiz graph did not provide the first question",
         )
 
+    await _prefetch_next(background_tasks, result)
     return QuizSessionStartResponse(
         session_id=session_id,
         question_number=result.get("question_count", 0) + 1,
@@ -210,6 +227,7 @@ async def resume_quiz_session(
     session_id: str,
     student_id: str,
     http_request: Request,
+    background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizSessionStartResponse:
     _require_student(authorization, student_id)
@@ -249,6 +267,7 @@ async def resume_quiz_session(
             detail="Quiz session has no active question",
         )
 
+    await _prefetch_next(background_tasks, state)
     return QuizSessionStartResponse(
         session_id=session_id,
         question_number=state.get("question_count", 0) + 1,
@@ -266,6 +285,7 @@ async def submit_quiz_answer(
     session_id: str,
     request: QuizAnswerRequest,
     http_request: Request,
+    background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizAnswerResponse:
     _require_student(authorization, request.student_id)
@@ -332,6 +352,7 @@ async def submit_quiz_answer(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Quiz graph returned an invalid next question",
             )
+        await _prefetch_next(background_tasks, result)
         return QuizAnswerResponse(
             session_id=session_id,
             question_id=request.question_id,
