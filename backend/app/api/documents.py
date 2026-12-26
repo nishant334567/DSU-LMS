@@ -119,7 +119,7 @@ async def document_status(
         {"_id": document_id, "course_id": course_id},
         {"$set": {"status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}},
     )
-    if result["status"] == "completed" and await _claim_bank_fill(document_id):
+    if result["status"].lower() == "completed" and await _claim_bank_fill(document_id):
         background_tasks.add_task(fill_question_bank, course_id, _covered_topics(course, document["topic_id"]), document_id)
     return {"document_id": document_id, "status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}
 

@@ -73,6 +73,15 @@ must cite a valid source passage, but no model yet reviews them against it, so
 this is not a guarantee of correctness. A quiz cannot start without material.
 Changing a course topic later does not retag previously uploaded documents.
 
+### Class mastery heatmap
+
+The Class mastery button on a faculty course opens a heatmap of every student
+in the course's department against every topic, coloured by BKT mastery
+(getting started, developing, proficient, not started) and grouped by each
+student's average level. A callout names the topic where the largest share of
+students is still getting started. Data comes from
+`GET /api/v1/courses/{course_id}/mastery-heatmap`, open only to the course owner.
+
 ### Question bank and prefetch
 
 Quiz answers return quickly because questions are prepared ahead of time:

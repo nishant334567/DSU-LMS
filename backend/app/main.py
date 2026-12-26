@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.adaptive_quiz.graph import build_adaptive_quiz_graph
 from app.adaptive_quiz.services import prefetch_service, question_bank, result_service
+from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
 from app.api.documents import router as documents_router
@@ -33,6 +34,7 @@ app = FastAPI(title="LENA", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(courses_router)
 app.include_router(documents_router)
+app.include_router(analytics_router)
 app.include_router(students_router)
 app.include_router(quiz_router)
 

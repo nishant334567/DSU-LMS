@@ -15,6 +15,7 @@
 - Each completed quiz is saved once in `quiz_results`. The student dashboard
   shows topic mastery with the latest score, and the completion screen shows
   how mastery moved.
+- Faculty see a class mastery heatmap (students vs topics) per course.
 - There is no AI tutor yet.
 
 ## Next steps

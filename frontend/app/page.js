@@ -4,6 +4,7 @@ import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CoursePerformance, Overview, RecentActivity, TopicMastery, UpcomingAssessments, Welcome } from "../components/DashboardSections";
 import { QuizExperience } from "../components/QuizExperience";
+import { ClassMastery } from "../components/ClassMastery";
 import { CourseDocuments } from "../components/CourseDocuments";
 import { Card, LoadingState, SectionHeader } from "../components/ui";
 import { completeProfile, createCourse, fetchCurrentUser, fetchDashboard, fetchFacultyCourses, fetchQuizProgress, googleSignIn, updateCourse } from "../lib/api";
@@ -28,6 +29,7 @@ export default function DashboardPage() {
   const [designation, setDesignation] = useState("");
   const [facultyCourses, setFacultyCourses] = useState([]);
   const [documentsCourse, setDocumentsCourse] = useState(null);
+  const [masteryCourse, setMasteryCourse] = useState(null);
   const [editingCourseId, setEditingCourseId] = useState(null);
   const [courseCode, setCourseCode] = useState("");
   const [courseName, setCourseName] = useState("");
@@ -382,6 +384,8 @@ export default function DashboardPage() {
         {auth && !auth.needs_profile && auth.role === "faculty" && !loading && (
           documentsCourse ? (
             <CourseDocuments key={documentsCourse._id} course={documentsCourse} token={auth.token} onBack={() => setDocumentsCourse(null)} />
+          ) : masteryCourse ? (
+            <ClassMastery key={masteryCourse._id} course={masteryCourse} token={auth.token} onBack={() => setMasteryCourse(null)} />
           ) : (
           <>
             <section className="welcome">
@@ -470,6 +474,7 @@ export default function DashboardPage() {
                             <p className="item-meta">{course.department} · Sem {course.semester} · {course.credits} credits</p>
                           </div>
                           <div className="auth-actions">
+                            <button className="course-edit-button" onClick={() => setMasteryCourse(course)} type="button">Class mastery</button>
                             <button className="course-edit-button" onClick={() => setDocumentsCourse(course)} type="button">Documents</button>
                             <button className="course-edit-button" onClick={() => startEditCourse(course)} type="button">Edit</button>
                           </div>

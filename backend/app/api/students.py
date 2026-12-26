@@ -1,11 +1,11 @@
 """Student dashboard and quiz progress API."""
 
-import re
 from datetime import datetime, timezone
 from typing import Any, Dict
 
 from fastapi import APIRouter, Header, HTTPException
 
+from app.access import department_filter
 from app.adaptive_quiz.services.result_service import student_progress
 from app.api.auth import require_session
 from app.mongodb import db
@@ -16,12 +16,8 @@ router = APIRouter(prefix="/api/v1/students", tags=["students"])
 
 async def department_courses(student: dict[str, Any]) -> list[dict[str, Any]]:
     """Return the courses a student can access: those in their department."""
-    department = (student.get("department") or "").strip()
-    if not department:
-        return []
-    return await db.courses.find(
-        {"department": {"$regex": f"^{re.escape(department)}$", "$options": "i"}}
-    ).to_list(None)
+    query = department_filter(student.get("department"))
+    return [] if query is None else await db.courses.find(query).to_list(None)
 
 
 @router.get("/{student_id}/quiz-progress")

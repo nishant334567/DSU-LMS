@@ -227,3 +227,11 @@ export function fetchQuizProgress(studentId, token, signal) {
     "Could not load your quiz progress.",
   );
 }
+
+export function fetchMasteryHeatmap(token, courseId, signal) {
+  return requestJson(
+    `/api/v1/courses/${encodeURIComponent(courseId)}/mastery-heatmap`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+    "Could not load class mastery.",
+  );
+}

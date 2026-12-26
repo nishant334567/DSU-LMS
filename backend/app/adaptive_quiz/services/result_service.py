@@ -2,7 +2,8 @@
 
 A finished session is stored once in quiz_results with the session ID as its
 key, so a retried completion never creates a duplicate. Progress combines each
-topic's stored BKT mastery with the student's latest result and attempt count.
+topic's stored BKT mastery with the latest result and attempt count, for one
+student across courses or for a whole class in one course.
 """
 
 from datetime import datetime, timezone
@@ -41,17 +42,28 @@ async def save_result(state: dict[str, Any]) -> None:
 
 async def student_progress(student_id: str, courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return one row per course topic with mastery, latest result and attempt count."""
-    topics = {topic for course in courses for topic in course.get("topics", [])}
-    mastery = {
-        doc["topic_id"]: doc
-        async for doc in db[MASTERY_COLLECTION].find({"student_id": student_id, "topic_id": {"$in": list(topics)}})
-    }
+    topics = [topic for course in courses for topic in course.get("topics", [])]
+    mastery = await _mastery_docs([student_id], topics)
     latest = await latest_results({"student_id": student_id, "course_id": {"$in": [c["_id"] for c in courses]}})
     return [
-        topic_progress(course, topic, mastery.get(topic), latest.get((student_id, course["_id"], topic)))
+        topic_progress(course, topic, mastery.get((student_id, topic)), latest.get((student_id, course["_id"], topic)))
         for course in courses
         for topic in course.get("topics", [])
     ]
+
+
+async def class_progress(course: dict[str, Any], student_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Return each student's per-topic progress rows for one course."""
+    topics = course.get("topics", [])
+    mastery = await _mastery_docs(student_ids, topics)
+    latest = await latest_results({"student_id": {"$in": student_ids}, "course_id": course["_id"]})
+    return {
+        student_id: [
+            topic_progress(course, topic, mastery.get((student_id, topic)), latest.get((student_id, course["_id"], topic)))
+            for topic in topics
+        ]
+        for student_id in student_ids
+    }
 
 
 async def latest_results(match: dict[str, Any]) -> dict[tuple[str, str, str], dict[str, Any]]:
@@ -93,3 +105,9 @@ def topic_progress(
             "completed_at": latest["completed_at"],
         },
     }
+
+
+async def _mastery_docs(student_ids: list[str], topics: list[str]) -> dict[tuple[str, str], dict[str, Any]]:
+    """Return stored BKT mastery keyed by (student, topic)."""
+    cursor = db[MASTERY_COLLECTION].find({"student_id": {"$in": student_ids}, "topic_id": {"$in": topics}})
+    return {(doc["student_id"], doc["topic_id"]): doc async for doc in cursor}

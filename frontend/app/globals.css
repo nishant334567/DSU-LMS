@@ -84,6 +84,21 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .calendar-icon { background: #f6f1e7; color: #ba9870; }
 .badge { border-radius: 6px; padding: 5px 8px; color: #68816c; background: #eff5ed; font-size: 10px; font-weight: 700; text-transform: capitalize; }
 .mastery-card { background: #fcfcf8; }
+.heat-callout { margin-top: 16px; }
+.heat-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0 10px; font-size: 12px; color: #6f766c; }
+.heat-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.heat-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.heat-scroll { overflow-x: auto; }
+.heat-table { border-collapse: separate; border-spacing: 4px; font-size: 12px; min-width: 100%; }
+.heat-table th { text-align: left; font-weight: 600; color: #526357; padding: 6px 8px; white-space: nowrap; }
+.heat-table thead th { font-size: 11px; }
+.heat-table tfoot th, .heat-table tfoot td { color: #6f766c; padding-top: 10px; }
+.heat-tier th { padding-top: 14px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #8a9186; }
+.heat-cell { text-align: center; padding: 8px 10px; border-radius: 6px; font-weight: 700; min-width: 64px; }
+.heat-cell.is-beginning, .heat-swatch.is-beginning { background: #f6d2c6; color: #8a3b24; }
+.heat-cell.is-developing, .heat-swatch.is-developing { background: #f6e8b8; color: #7a6416; }
+.heat-cell.is-proficient, .heat-swatch.is-proficient { background: #cfe5cc; color: #2f6b36; }
+.heat-cell.is-none, .heat-swatch.is-none { background: #f1f3ef; color: #a3aa9f; }
 .mastery-score { display: grid; justify-items: end; gap: 4px; }
 .mastery-level { font-size: 12px; color: var(--mastery-color, #6f766c); }
 .mastery-level.is-beginning, .progress-track .is-beginning { --mastery-color: #d9a35b; }

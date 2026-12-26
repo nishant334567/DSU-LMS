@@ -11,7 +11,7 @@ from tests.conftest import COURSE_ID, FACULTY_ID, TOPIC, app_client
 async def faculty_client(course, monkeypatch):
     """Run the app as the course's faculty, with the RAG service reporting completion."""
     async def fake_rag(method, path, **kwargs):
-        return {"document_id": "doc-1", "status": "completed", "chunk_count": 3}
+        return {"document_id": "doc-1", "status": "COMPLETED", "chunk_count": 3}
 
     monkeypatch.setattr(documents, "rag_request", fake_rag)
     await db.course_documents.insert_one({"_id": "doc-1", "course_id": COURSE_ID, "topic_id": TOPIC, "status": "processing"})
