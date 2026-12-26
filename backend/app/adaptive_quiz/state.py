@@ -14,6 +14,7 @@ class AdaptiveQuizState(TypedDict):
     course_name: NotRequired[str]
     topic_name: NotRequired[str]
     student_metadata: NotRequired[dict[str, Any]]
+    initial_mastery: NotRequired[float]
     mastery_probability: NotRequired[float]
     bkt_parameters: NotRequired[dict[str, float]]
     current_difficulty: NotRequired[str]

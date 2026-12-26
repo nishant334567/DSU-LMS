@@ -1,3 +1,5 @@
+"""Request and response models for the adaptive quiz API."""
+
 from typing import Literal, Optional
 
 from pydantic import Field
@@ -53,3 +55,5 @@ class QuizAnswerResponse(SeedModel):
     status: Literal["in_progress", "completed"]
     next_question: Optional[QuizQuestionResponse] = None
     source: Optional[QuizSource] = None
+    initial_mastery: Optional[float] = None
+    final_mastery: Optional[float] = None

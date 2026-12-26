@@ -12,6 +12,7 @@ from app.adaptive_quiz.nodes import (
     generate_question,
     initialize_mastery,
     load_student_context,
+    save_result,
     select_difficulty,
     update_mastery,
     validate_question,
@@ -36,6 +37,7 @@ def build_adaptive_quiz_graph(
     workflow.add_node("collect_student_response", collect_student_response)
     workflow.add_node("evaluate_answer", evaluate_answer)
     workflow.add_node("update_mastery", update_mastery)
+    workflow.add_node("save_result", save_result)
 
     workflow.add_edge(START, "load_student_context")
     workflow.add_edge("load_student_context", "initialize_mastery")
@@ -83,9 +85,10 @@ def build_adaptive_quiz_graph(
         route_session,
         {
             "continue": "select_difficulty",
-            "complete": END,
+            "complete": "save_result",
             "error": END,
         },
     )
+    workflow.add_edge("save_result", END)
 
     return workflow.compile(checkpointer=checkpointer)

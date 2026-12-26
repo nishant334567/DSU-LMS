@@ -28,3 +28,13 @@ export function formatDate(value) {
 export function formatEvent(value) {
   return value.replaceAll("_", " ");
 }
+
+export const MASTERY_LEVELS = {
+  beginning: "Getting started",
+  developing: "Developing",
+  proficient: "Proficient",
+};
+
+export function formatMastery(value) {
+  return value == null ? "—" : `${Math.round(value * 100)}%`;
+}

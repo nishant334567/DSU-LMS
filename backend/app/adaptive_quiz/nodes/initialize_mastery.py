@@ -12,6 +12,7 @@ async def initialize_mastery(state: AdaptiveQuizState) -> dict[str, Any]:
         state["student_id"], state["topic_id"]
     )
     return {
+        "initial_mastery": mastery_probability,
         "mastery_probability": mastery_probability,
         "bkt_parameters": bkt_parameters,
     }

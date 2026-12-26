@@ -83,9 +83,13 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .item-icon { width: 40px; height: 40px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; font-size: 20px; }
 .calendar-icon { background: #f6f1e7; color: #ba9870; }
 .badge { border-radius: 6px; padding: 5px 8px; color: #68816c; background: #eff5ed; font-size: 10px; font-weight: 700; text-transform: capitalize; }
-.improvement-card { background: #fcfcf8; }
-.improvement-content { display: flex; gap: 12px; align-items: start; padding: 20px 0 0; }
-.improvement-icon { width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; background: #f6f0de; color: #c0a766; border-radius: 11px; }
+.mastery-card { background: #fcfcf8; }
+.mastery-score { display: grid; justify-items: end; gap: 4px; }
+.mastery-level { font-size: 12px; color: var(--mastery-color, #6f766c); }
+.mastery-level.is-beginning, .progress-track .is-beginning { --mastery-color: #d9a35b; }
+.mastery-level.is-developing, .progress-track .is-developing { --mastery-color: #c9b458; }
+.mastery-level.is-proficient, .progress-track .is-proficient { --mastery-color: #6f9f6f; }
+.progress-track span[class^="is-"] { background: var(--mastery-color); }
 .activity-dot { width: 10px; height: 10px; border-radius: 50%; background: #a9c4a0; box-shadow: 0 0 0 5px #f1f6ef; margin: 0 6px; flex: 0 0 auto; }
 .activity-title { text-transform: capitalize; }
 .activity-date { font-size: 11px; color: #a0aaa1; white-space: nowrap; }

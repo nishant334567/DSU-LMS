@@ -1,13 +1,10 @@
 """Tests that a completed ingestion fills the question bank exactly once."""
 
-import httpx
 import pytest
 
 from app.api import documents
-from app.api.auth import create_app_token
-from app.main import app
 from app.mongodb import db
-from tests.conftest import COURSE_ID, TOPIC
+from tests.conftest import COURSE_ID, FACULTY_ID, TOPIC, app_client
 
 
 @pytest.fixture
@@ -18,12 +15,8 @@ async def faculty_client(course, monkeypatch):
 
     monkeypatch.setattr(documents, "rag_request", fake_rag)
     await db.course_documents.insert_one({"_id": "doc-1", "course_id": COURSE_ID, "topic_id": TOPIC, "status": "processing"})
-    token = create_app_token({"purpose": "session", "role": "faculty", "user_id": "FAC-1"}, 3600)
-    async with app.router.lifespan_context(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test",
-                                     headers={"Authorization": f"Bearer {token}"}) as http:
-            yield http
+    async with app_client("faculty", FACULTY_ID) as http:
+        yield http
 
 
 async def test_completion_fills_bank_once(faculty_client, fake_llm):

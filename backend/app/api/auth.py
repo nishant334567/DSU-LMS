@@ -69,6 +69,18 @@ def decode_app_token(authorization: str | None) -> dict[str, Any]:
     return payload
 
 
+def require_session(authorization: str | None, role: str, user_id: str | None = None) -> dict[str, Any]:
+    """Return the caller's session claims, or raise 403 unless they have this role and user ID."""
+    claims = decode_app_token(authorization)
+    if (
+        claims.get("purpose") != "session"
+        or claims.get("role") != role
+        or (user_id is not None and claims.get("user_id") != user_id)
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"This needs your own {role} session")
+    return claims
+
+
 def verify_google_id_token(token: str) -> dict[str, Any]:
     client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     if not client_id:

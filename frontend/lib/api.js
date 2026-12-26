@@ -96,7 +96,7 @@ export async function updateCourse(token, courseId, course) {
   return data;
 }
 
-async function documentRequest(url, options, fallbackMessage) {
+async function requestJson(url, options, fallbackMessage) {
   const response = await fetch(url, options);
   let data;
   try {
@@ -111,7 +111,7 @@ async function documentRequest(url, options, fallbackMessage) {
 }
 
 export function fetchCourseDocuments(token, courseId, signal) {
-  return documentRequest(
+  return requestJson(
     `/api/v1/courses/${encodeURIComponent(courseId)}/documents`,
     { headers: { Authorization: `Bearer ${token}` }, signal },
     "Could not load course documents.",
@@ -123,7 +123,7 @@ export function uploadCourseDocument(token, courseId, scope, topic, file) {
   body.append("scope", scope);
   if (scope === "topic") body.append("topic_id", topic);
   body.append("file", file);
-  return documentRequest(
+  return requestJson(
     `/api/v1/courses/${encodeURIComponent(courseId)}/documents`,
     { method: "POST", headers: { Authorization: `Bearer ${token}` }, body },
     "Could not upload the document.",
@@ -131,7 +131,7 @@ export function uploadCourseDocument(token, courseId, scope, topic, file) {
 }
 
 export function fetchDocumentStatus(token, courseId, documentId, signal) {
-  return documentRequest(
+  return requestJson(
     `/api/v1/courses/${encodeURIComponent(courseId)}/documents/${encodeURIComponent(documentId)}/status`,
     { headers: { Authorization: `Bearer ${token}` }, signal },
     "Could not check document status.",
@@ -217,5 +217,13 @@ export function submitQuizAnswer(sessionId, { studentId, questionId, selectedOpt
     },
     "Could not submit your answer. Please try again.",
     token,
+  );
+}
+
+export function fetchQuizProgress(studentId, token, signal) {
+  return requestJson(
+    `/api/v1/students/${encodeURIComponent(studentId)}/quiz-progress`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+    "Could not load your quiz progress.",
   );
 }

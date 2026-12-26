@@ -14,7 +14,7 @@ from openai import APIStatusError, OpenAIError
 
 from app.adaptive_quiz.services.prefetch_service import plan_prefetch, run_prefetch
 from app.adaptive_quiz.state import AdaptiveQuizState
-from app.api.auth import decode_app_token
+from app.api.auth import require_session
 from app.api.schemas.quiz import (
     QuizAnswerRequest,
     QuizAnswerResponse,
@@ -29,12 +29,6 @@ from app.mongodb import db
 
 
 router = APIRouter(prefix="/api/v1/quiz", tags=["quiz"])
-
-
-def _require_student(authorization: str | None, student_id: str) -> None:
-    claims = decode_app_token(authorization)
-    if claims.get("purpose") != "session" or claims.get("role") != "student" or claims.get("user_id") != student_id:
-        raise HTTPException(status_code=403, detail="Student session does not match the requested student")
 
 
 async def _authorized_course(student_id: str, course_id: str) -> dict[str, Any]:
@@ -178,7 +172,7 @@ async def start_quiz_session(
     background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizSessionStartResponse:
-    _require_student(authorization, request.student_id)
+    require_session(authorization, "student", request.student_id)
     course = await _authorized_course(request.student_id, request.course_id)
     if request.topic not in (course.get("topics") or []):
         raise HTTPException(
@@ -230,7 +224,7 @@ async def resume_quiz_session(
     background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizSessionStartResponse:
-    _require_student(authorization, student_id)
+    require_session(authorization, "student", student_id)
     graph = _get_quiz_graph(http_request)
     snapshot = await graph.aget_state(_graph_config(session_id))
     state = snapshot.values
@@ -288,7 +282,7 @@ async def submit_quiz_answer(
     background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> QuizAnswerResponse:
-    _require_student(authorization, request.student_id)
+    require_session(authorization, "student", request.student_id)
     config = _graph_config(session_id)
     graph = _get_quiz_graph(http_request)
     snapshot = await graph.aget_state(config)
@@ -375,4 +369,6 @@ async def submit_quiz_answer(
         explanation=result["explanation"],
         status="completed",
         source=source,
+        initial_mastery=result.get("initial_mastery"),
+        final_mastery=result.get("mastery_probability"),
     )

@@ -2,11 +2,11 @@
 
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CoursePerformance, Improvement, Overview, RecentActivity, UpcomingAssessments, Welcome } from "../components/DashboardSections";
+import { CoursePerformance, Overview, RecentActivity, TopicMastery, UpcomingAssessments, Welcome } from "../components/DashboardSections";
 import { QuizExperience } from "../components/QuizExperience";
 import { CourseDocuments } from "../components/CourseDocuments";
 import { Card, LoadingState, SectionHeader } from "../components/ui";
-import { completeProfile, createCourse, fetchCurrentUser, fetchDashboard, fetchFacultyCourses, googleSignIn, updateCourse } from "../lib/api";
+import { completeProfile, createCourse, fetchCurrentUser, fetchDashboard, fetchFacultyCourses, fetchQuizProgress, googleSignIn, updateCourse } from "../lib/api";
 import { DEPARTMENTS } from "../lib/departments";
 
 const AUTH_TOKEN_KEY = "lena:auth-token";
@@ -15,6 +15,7 @@ const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 export default function DashboardPage() {
   const [auth, setAuth] = useState(null);
   const [dashboard, setDashboard] = useState(null);
+  const [quizProgress, setQuizProgress] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [gsiReady, setGsiReady] = useState(false);
@@ -39,10 +40,22 @@ export default function DashboardPage() {
   const googleButtonRef = useRef(null);
   const request = useRef(null);
 
-  const loadStudentDashboard = useCallback(async (studentId, signal) => {
-    const data = await fetchDashboard(studentId, signal);
-    if (!signal?.aborted) setDashboard(data);
+  const loadQuizProgress = useCallback(async (studentId, token, signal) => {
+    try {
+      const progress = await fetchQuizProgress(studentId, token, signal);
+      if (!signal?.aborted) setQuizProgress(progress);
+    } catch {
+      if (!signal?.aborted) setQuizProgress([]);
+    }
   }, []);
+
+  const loadStudentDashboard = useCallback(async (studentId, token, signal) => {
+    const [data] = await Promise.all([
+      fetchDashboard(studentId, signal),
+      loadQuizProgress(studentId, token, signal),
+    ]);
+    if (!signal?.aborted) setDashboard(data);
+  }, [loadQuizProgress]);
 
   const loadFacultyState = useCallback(async (profile, signal) => {
     setCourseDept(profile.department || "");
@@ -72,7 +85,7 @@ export default function DashboardPage() {
         if (session.needs_profile) {
           setName(session.name || "");
         } else if (session.role === "student") {
-          await loadStudentDashboard(session.profile._id, controller.signal);
+          await loadStudentDashboard(session.profile._id, token, controller.signal);
         } else if (session.role === "faculty") {
           await loadFacultyState(session.profile, controller.signal);
         }
@@ -104,7 +117,7 @@ export default function DashboardPage() {
         setName(session.name || "");
         setDashboard(null);
       } else if (session.role === "student") {
-        await loadStudentDashboard(session.profile._id);
+        await loadStudentDashboard(session.profile._id, session.token);
       } else if (session.role === "faculty") {
         await loadFacultyState(session.profile);
       }
@@ -157,7 +170,7 @@ export default function DashboardPage() {
       try { window.localStorage.setItem(AUTH_TOKEN_KEY, session.token); } catch {}
       setAuth(session);
       if (session.role === "student") {
-        await loadStudentDashboard(session.profile._id);
+        await loadStudentDashboard(session.profile._id, session.token);
       } else if (session.role === "faculty") {
         await loadFacultyState(session.profile);
       }
@@ -476,10 +489,15 @@ export default function DashboardPage() {
           <>
             <Welcome student={dashboard.student} />
             <Overview attendance={dashboard.overall_attendance_percentage} courses={dashboard.enrolled_courses} performance={dashboard.course_performance} />
-            <QuizExperience studentId={dashboard.student._id} token={auth.token} courses={dashboard.enrolled_courses} />
+            <QuizExperience
+              studentId={dashboard.student._id}
+              token={auth.token}
+              courses={dashboard.enrolled_courses}
+              onComplete={() => loadQuizProgress(dashboard.student._id, auth.token)}
+            />
             <div className="dashboard-grid">
               <div className="dashboard-column"><CoursePerformance courses={dashboard.course_performance} /><RecentActivity events={dashboard.recent_learning_activity} /></div>
-              <div className="dashboard-column"><UpcomingAssessments assessments={dashboard.upcoming_assessments} /><Improvement /></div>
+              <div className="dashboard-column"><UpcomingAssessments assessments={dashboard.upcoming_assessments} /><TopicMastery progress={quizProgress} /></div>
             </div>
           </>
         )}

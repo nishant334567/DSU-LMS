@@ -8,21 +8,27 @@ API key or RAG service is needed. Tests are skipped when MongoDB is not running.
 import asyncio
 import itertools
 import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 os.environ["DB_NAME"] = "DSU-LMS-test"
 os.environ.setdefault("AUTH_SECRET", "test-secret")
 
+import httpx
 import pytest
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from app.adaptive_quiz.services.question_service import QuestionGenerationService
+from app.api.auth import create_app_token
+from app.main import app
 from app.mongodb import DB_NAME, MONGODB_URI, db
 from app.schemas.practice import GeneratedQuestion
 
 COURSE_ID = "CRS-TEST"
 TOPIC = "Prompting"
+STUDENT_ID = "STU-1"
+FACULTY_ID = "FAC-1"
 
 
 def _mongo_available() -> bool:
@@ -102,6 +108,35 @@ def fake_llm(monkeypatch) -> FakeGenerator:
 async def course():
     """Insert one course with one topic."""
     doc = {"_id": COURSE_ID, "code": "AI101", "name": "Intro AI", "department": "cse", "semester": 1,
-           "credits": 3, "faculty_id": "FAC-1", "topics": [TOPIC]}
+           "credits": 3, "faculty_id": FACULTY_ID, "topics": [TOPIC]}
     await db.courses.insert_one(doc)
     return doc
+
+
+@asynccontextmanager
+async def app_client(role: str, user_id: str):
+    """Run the app with its lifespan and an HTTP client signed in as the given user."""
+    token = create_app_token({"purpose": "session", "role": role, "user_id": user_id}, 3600)
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     headers={"Authorization": f"Bearer {token}"}) as http:
+            yield http
+
+
+@pytest.fixture
+async def client(course):
+    """An HTTP client signed in as a student in the course's department."""
+    await db.students.insert_one({"_id": STUDENT_ID, "department": "cse"})
+    async with app_client("student", STUDENT_ID) as http:
+        yield http
+
+
+async def answer(client: httpx.AsyncClient, session_id: str, question_id: str, correct: bool) -> dict:
+    """Submit a right or wrong answer to a bank question and return the response body."""
+    option = (await db.question_bank.find_one({"_id": question_id}))["correct_option"]
+    response = await client.post(f"/api/v1/quiz/sessions/{session_id}/answers", json={
+        "student_id": STUDENT_ID, "question_id": question_id,
+        "selected_option": option if correct else (option + 1) % 4,
+    })
+    assert response.status_code == 200, response.text
+    return response.json()

@@ -48,7 +48,8 @@ Open `http://localhost:3000` and enter a student ID from the seed data.
 Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
 starting Next.js if the backend runs elsewhere. The proxy timeout is three minutes
 in case a quiz question has to be generated live. Performance combines published
-marks by total marks; topic-level insights are unavailable from the current API.
+marks by total marks. The Topic mastery card shows each quiz topic's BKT
+mastery and latest score from `GET /api/v1/students/{id}/quiz-progress`.
 This prototype is intended for fictional data only.
 
 ### Faculty course documents
@@ -93,6 +94,8 @@ Quiz answers return quickly because questions are prepared ahead of time:
   unused or late prefetch serves later sessions.
 - **Never twice:** `student_seen_questions` records each question served to a
   student under a unique index.
+- **Saved results:** a finished quiz is stored once in `quiz_results`, keyed by
+  session ID, with score and mastery before and after.
 
 Retrieved material is cached per topic for 10 minutes and refreshed when new
 material finishes ingesting.

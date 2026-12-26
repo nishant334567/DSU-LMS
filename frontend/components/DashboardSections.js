@@ -1,4 +1,4 @@
-import { formatDate, formatEvent, formatPercentage, overallPerformance } from "../lib/format";
+import { formatDate, formatEvent, formatMastery, formatPercentage, MASTERY_LEVELS, overallPerformance } from "../lib/format";
 import { Badge, Card, EmptyState, SectionHeader, Stat } from "./ui";
 
 export function Welcome({ student }) {
@@ -88,18 +88,42 @@ export function UpcomingAssessments({ assessments }) {
   );
 }
 
-export function Improvement() {
+export function TopicMastery({ progress }) {
+  const started = progress.filter((row) => row.mastery != null);
   return (
-    <Card className="improvement-card">
-      <SectionHeader eyebrow="ROOM TO GROW" title="Areas for improvement" />
-      <div className="improvement-content">
-        <span className="improvement-icon" aria-hidden="true">✦</span>
+    <Card className="mastery-card">
+      <SectionHeader eyebrow="ROOM TO GROW" title="Topic mastery" description="Updated after every quiz answer." />
+      {started.length === 0 ? <EmptyState>Take a topic quiz to see your mastery here.</EmptyState> : (
+        <div className="course-list">
+          {started.map((row) => <TopicMasteryRow key={`${row.course_id}:${row.topic}`} row={row} />)}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function TopicMasteryRow({ row }) {
+  const latest = row.latest_result;
+  const percent = Math.round(row.mastery * 100);
+  return (
+    <div className="course-row">
+      <div className="course-info">
         <div>
-          <p className="item-title">Insights coming soon</p>
-          <p className="item-meta">Topic-level insights aren&apos;t available in your dashboard data yet.</p>
+          <p className="course-name">{row.topic}</p>
+          <span className="course-code">
+            {row.course_name}
+            {latest && ` · Last quiz ${latest.correct_answers}/${latest.total_questions} on ${formatDate(latest.completed_at)}`}
+          </span>
+        </div>
+        <div className="mastery-score">
+          <strong className="course-score">{formatMastery(row.mastery)}</strong>
+          <span className={`mastery-level is-${row.level}`}>{MASTERY_LEVELS[row.level]}</span>
         </div>
       </div>
-    </Card>
+      <div className="progress-track" role="progressbar" aria-label={`${row.topic} mastery`} aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100">
+        <span className={`is-${row.level}`} style={{ width: `${percent}%` }} />
+      </div>
+    </div>
   );
 }
 

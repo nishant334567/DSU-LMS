@@ -12,8 +12,10 @@
   most once.
 - Quiz sessions use MongoDB checkpoints and update topic mastery. Course access
   currently relies on matching departments, not explicit enrollment.
-- There is no AI tutor yet. Completed quiz scores are not saved as separate
-  results or shown on the dashboard.
+- Each completed quiz is saved once in `quiz_results`. The student dashboard
+  shows topic mastery with the latest score, and the completion screen shows
+  how mastery moved.
+- There is no AI tutor yet.
 
 ## Next steps
 
@@ -30,16 +32,17 @@
    permanently ending the session, preserve answer feedback on resume, and
    align retrieval and model deadlines with the frontend request timeout.
    Verify the complete flow with uploaded material and unavailable services.
-4. **Save quiz results and show progress.** Store completed session scores,
-   question counts, course, topic, student, and timestamps. Show the latest
-   result and topic mastery on the dashboard; avoid creating duplicate results
-   if completion is retried.
-5. **Add explicit course enrollment.** Let faculty enroll students or provide
+4. **Add explicit course enrollment.** Let faculty enroll students or provide
    a student enrollment flow. Authorize quizzes, tutoring, and course material
    against enrollment instead of department membership alone.
-6. **Improve document management.** Make ingestion failures and readiness clear,
+5. **Improve document management.** Make ingestion failures and readiness clear,
    and define how edits to topics, document replacement, and deletion update
    indexed material so citations and retrieval stay accurate.
+
+## Known limits
+
+- Topic mastery is stored per student and topic name, not per course, so two
+  courses with the same topic name share one mastery value.
 
 ## Later
 

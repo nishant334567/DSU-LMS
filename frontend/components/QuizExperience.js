@@ -6,6 +6,7 @@ import {
   startQuizSession,
   submitQuizAnswer,
 } from "../lib/api";
+import { formatMastery } from "../lib/format";
 import { Card, SectionHeader } from "./ui";
 
 const MAXIMUM_QUESTIONS = 5;
@@ -30,7 +31,7 @@ function renderFormattedText(text) {
   });
 }
 
-export function QuizExperience({ studentId, token, courses }) {
+export function QuizExperience({ studentId, token, courses, onComplete }) {
   const [quiz, setQuiz] = useState(null);
   const [selectedOption, setSelectedOption] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -150,6 +151,7 @@ export function QuizExperience({ studentId, token, courses }) {
         correctAnswers,
       });
       if (result.status === "completed") {
+        onComplete?.();
         try {
           const storageKey = sessionStorageKey(studentId, quiz.courseId, quiz.topic);
           window.localStorage.removeItem(storageKey);
@@ -305,7 +307,10 @@ export function QuizExperience({ studentId, token, courses }) {
               {feedback.status === "completed" ? (
                 <div className="quiz-completion">
                   <p>
-                    Quiz complete — {feedback.correctAnswers} of {feedback.answeredCount} correct.
+                    Quiz complete: {feedback.correctAnswers} of {feedback.answeredCount} correct.
+                    {feedback.final_mastery != null && (
+                      <> Topic mastery {formatMastery(feedback.initial_mastery)} → {formatMastery(feedback.final_mastery)}.</>
+                    )}
                   </p>
                   <button className="quiz-primary-button" onClick={exitQuiz} type="button">
                     Choose another topic

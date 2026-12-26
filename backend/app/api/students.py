@@ -1,13 +1,37 @@
+"""Student dashboard and quiz progress API."""
+
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 
+from app.adaptive_quiz.services.result_service import student_progress
+from app.api.auth import require_session
 from app.mongodb import db
 
 
 router = APIRouter(prefix="/api/v1/students", tags=["students"])
+
+
+async def department_courses(student: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the courses a student can access: those in their department."""
+    department = (student.get("department") or "").strip()
+    if not department:
+        return []
+    return await db.courses.find(
+        {"department": {"$regex": f"^{re.escape(department)}$", "$options": "i"}}
+    ).to_list(None)
+
+
+@router.get("/{student_id}/quiz-progress")
+async def get_quiz_progress(student_id: str, authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    """Return the signed-in student's mastery and latest quiz result for every course topic."""
+    require_session(authorization, "student", student_id)
+    student = await db.students.find_one({"_id": student_id})
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+    return await student_progress(student_id, await department_courses(student))
 
 
 @router.get("/{student_id}/dashboard")
@@ -16,13 +40,7 @@ async def get_student_dashboard(student_id: str) -> Dict[str, Any]:
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    department = (student.get("department") or "").strip()
-    if department:
-        enrolled_courses = await db.courses.find(
-            {"department": {"$regex": f"^{re.escape(department)}$", "$options": "i"}}
-        ).to_list(None)
-    else:
-        enrolled_courses = []
+    enrolled_courses = await department_courses(student)
     course_ids = [course["_id"] for course in enrolled_courses]
     course_names = {course["_id"]: course["name"] for course in enrolled_courses}
 
