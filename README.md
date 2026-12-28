@@ -52,6 +52,10 @@ marks by total marks. The Topic mastery card shows each quiz topic's BKT
 mastery and latest score from `GET /api/v1/students/{id}/quiz-progress`.
 This prototype is intended for fictional data only.
 
+Every page uses the layout in `frontend/components/AppShell.js`: a navigation
+panel on the left, the page in the center and the AI tutor on the right. Both
+side panels are open by default and collapse with the arrow in their header.
+
 ### Faculty course documents
 
 After creating a course, faculty can upload PDFs immediately or use the
@@ -75,8 +79,8 @@ Changing a course topic later does not retag previously uploaded documents.
 
 ### AI tutor
 
-Students can ask questions about a course topic from the AI tutor card on
-their dashboard (`POST /api/v1/tutor/ask`). The backend checks the student's
+Students can chat about a course topic in the AI tutor panel on the right of
+every page (`POST /api/v1/tutor/ask`). The backend checks the student's
 session and course access before retrieving anything, then retrieves the
 topic and course-wide passages most relevant to the question. The model must
 answer only from those passages and cite them; answers show their source
