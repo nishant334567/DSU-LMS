@@ -13,6 +13,9 @@ class LLMConfigurationError(RuntimeError):
     """Raised when the configured LLM provider has no API key."""
 
 
+LLM_TIMEOUT_SECONDS = 150  # so a stalled provider can't block a background fill
+
+
 @lru_cache
 def get_chat_model() -> BaseChatModel:
     """Return the configured chat model.
@@ -33,5 +36,7 @@ def get_chat_model() -> BaseChatModel:
         os.environ["LLM_MODEL"],
         model_provider=os.environ["LLM_PROVIDER"],
         temperature=0,
+        timeout=LLM_TIMEOUT_SECONDS,
+        max_retries=1,
         **kwargs,
     )

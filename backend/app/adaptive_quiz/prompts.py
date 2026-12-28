@@ -10,6 +10,7 @@ Difficulty levels:
 
 Strict grounding rules:
 - Use ONLY facts explicitly stated in the numbered source passages. Do not use outside knowledge or invent details.
+- If the passages do not teach the topic, return no questions. A passing mention of the topic is not enough.
 - Base each question, its correct option, and its explanation on a single numbered source passage, and set source_number to that passage's number.
 - Write each question_text as a direct exam question (e.g., "What is a key trade-off of few-shot prompting compared with zero-shot prompting?"). Do NOT use phrases like "According to...", "Based on...", "In the study guide...", "In the passage...", or "In the source...".
 - Make every question test a distinct concept or detail so questions do not repeat.

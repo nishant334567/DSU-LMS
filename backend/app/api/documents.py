@@ -1,8 +1,8 @@
 """Faculty course documents and question bank API.
 
 Uploads PDFs to the RAG service, tracks their ingestion status, and once a
-document finishes ingesting, fills the question bank for the topics it covers
-in the background, so quizzes can start from ready-made questions.
+document finishes ingesting, fills the question bank from that document for the
+topics it covers in the background, so quizzes can start from ready-made questions.
 """
 
 import logging
@@ -15,6 +15,7 @@ from pymongo.errors import PyMongoError
 
 from app.adaptive_quiz.services.material_service import invalidate_course
 from app.adaptive_quiz.services.question_bank import counts_by_difficulty, top_up
+from app.adaptive_quiz.services.question_service import NoMaterialError
 from app.api.auth import decode_app_token
 from app.api.courses import COURSE_WIDE_TOPIC_ID
 from app.mongodb import db
@@ -120,7 +121,7 @@ async def document_status(
         {"$set": {"status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}},
     )
     if result["status"].lower() == "completed" and await _claim_bank_fill(document_id):
-        background_tasks.add_task(fill_question_bank, course_id, _covered_topics(course, document["topic_id"]), document_id)
+        background_tasks.add_task(fill_question_bank, course_id, _covered_topics(course, document["topic_id"]), document)
     return {"document_id": document_id, "status": result["status"], "chunk_count": result.get("chunk_count"), "error": result.get("error")}
 
 
@@ -141,19 +142,24 @@ async def refill_question_bank(
     return {"status": "queued"}
 
 
-async def fill_question_bank(course_id: str, topics: list[str], document_id: str | None = None) -> None:
-    """Top up the bank for each topic and record the outcome on the document, if one is given."""
+async def fill_question_bank(course_id: str, topics: list[str], document: dict[str, Any] | None = None) -> None:
+    """Top up the bank for each topic, skipping topics the material doesn't cover.
+
+    With a document, use only its material and record the outcome on it.
+    """
     invalidate_course(course_id)
-    added, failed = 0, []
+    added, skipped, failed = 0, [], []
     for topic in topics:
         try:
-            added += await top_up(course_id, topic)
+            added += await top_up(course_id, topic, document)
+        except NoMaterialError:
+            skipped.append(topic)
         except Exception:
             logger.exception("Could not fill the question bank for %s / %s", course_id, topic)
             failed.append(topic)
-    if document_id is not None:
-        outcome = {"status": "failed" if failed else "ready", "added": added, "failed_topics": failed}
-        await db.course_documents.update_one({"_id": document_id}, {"$set": {"question_bank": outcome}})
+    if document is not None:
+        outcome = {"status": "failed" if failed else "ready", "added": added, "skipped_topics": skipped, "failed_topics": failed}
+        await db.course_documents.update_one({"_id": document["_id"]}, {"$set": {"question_bank": outcome}})
 
 
 async def _claim_bank_fill(document_id: str) -> bool:

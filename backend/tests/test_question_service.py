@@ -3,7 +3,7 @@
 import pytest
 
 from app.adaptive_quiz.services import material_service, question_service
-from app.adaptive_quiz.services.question_service import QuestionGenerationService
+from app.adaptive_quiz.services.question_service import NoMaterialError, QuestionGenerationService
 from tests.conftest import COURSE_ID, TOPIC, FakeStructuredLLM, fake_rag_chunks
 
 
@@ -43,3 +43,24 @@ async def test_material_is_retrieved_once_per_topic(course, rag_calls, monkeypat
     material_service.invalidate_course(COURSE_ID)
     await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1})
     assert len(rag_calls) == 4
+
+
+async def test_document_fill_uses_only_that_documents_chunks(course, rag_calls, monkeypatch):
+    llm = FakeStructuredLLM(questions=[_draft("easy")])
+    monkeypatch.setattr(question_service, "get_chat_model", lambda: llm)
+    document = {"_id": "d1", "course_id": COURSE_ID, "topic_id": "__course_wide__"}  # the fake chunks' doc_id
+
+    [question] = await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1}, document=document)
+
+    assert question.source_resource_id == "d1"
+    assert [(call["topic_id"], call["query"]) for call in rag_calls] == [("__course_wide__", TOPIC)]
+    with pytest.raises(NoMaterialError):
+        await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1}, document={**document, "_id": "d2"})
+    assert len(llm.prompts) == 1
+
+
+async def test_no_questions_means_the_topic_is_not_covered(course, rag_calls, monkeypatch):
+    monkeypatch.setattr(question_service, "get_chat_model", lambda: FakeStructuredLLM(questions=[]))
+
+    with pytest.raises(NoMaterialError):
+        await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1})

@@ -11,6 +11,7 @@ import asyncio
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
@@ -22,6 +23,7 @@ from app.rag import rag_request
 MAX_MATERIAL_CHARS = 6000
 PASSAGE_SIZE = 500
 RAG_TOP_K = 4
+RAG_MAX_TOP_K = 20  # limit of the RAG service
 CACHE_TTL_SECONDS = 10 * 60
 
 Scope = tuple[str, str]  # (course ID, topic ID the material was uploaded under)
@@ -65,11 +67,11 @@ async def search_courses(course_ids: Sequence[str], query: str) -> list[Chunk]:
     return _fit(sorted(chunks, key=lambda chunk: chunk.score, reverse=True), MAX_MATERIAL_CHARS)
 
 
-async def _search(scopes: Sequence[Scope], query: str) -> list[list[Chunk]]:
+async def _search(scopes: Sequence[Scope], query: str, top_k: int = RAG_TOP_K) -> list[list[Chunk]]:
     """Return the matching chunks of each scope, rejecting any from outside it."""
     responses = await asyncio.gather(*(
         rag_request("POST", "/retrieve", json={
-            "query": query, "course_id": course_id, "topic_id": topic_id, "top_k": RAG_TOP_K,
+            "query": query, "course_id": course_id, "topic_id": topic_id, "top_k": top_k,
         })
         for course_id, topic_id in scopes
     ))
@@ -108,6 +110,16 @@ async def topic_passages(course_id: str, topic: str) -> list[Passage]:
         cached = (time.monotonic() + CACHE_TTL_SECONDS, asyncio.ensure_future(_load_passages(course_id, topic)))
         _cache[key] = cached
     return await asyncio.shield(cached[1])
+
+
+async def document_passages(document: dict[str, Any], topic: str) -> list[Passage]:
+    """Return passages about a topic from one uploaded document only.
+
+    The RAG service can't filter by document, so this keeps the document's
+    chunks from the largest result it allows.
+    """
+    [chunks] = await _search([(document["course_id"], document["topic_id"])], topic, RAG_MAX_TOP_K)
+    return to_passages(_fit([chunk for chunk in chunks if chunk.doc_id == document["_id"]], MAX_MATERIAL_CHARS))
 
 
 def invalidate_course(course_id: str) -> None:

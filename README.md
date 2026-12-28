@@ -103,8 +103,9 @@ Quiz answers return quickly because questions are prepared ahead of time:
 
 - **Bank at ingestion:** when a document's status check first sees
   `completed`, the backend fills the `question_bank` collection in the
-  background up to 4 easy, 4 medium and 4 hard questions per topic it covers
-  (`unreviewed`). For material ingested earlier, faculty can call
+  background with up to 4 easy, 4 medium and 4 hard questions per topic
+  (`unreviewed`), based only on that document. Topics it doesn't teach are
+  skipped. To fill from all of a course's material, faculty can call
   `POST /api/v1/courses/{course_id}/question-bank/refill`;
   `GET /api/v1/courses/{course_id}/question-bank` shows the counts.
 - **Prefetch:** whenever a question is shown, the API predicts the next

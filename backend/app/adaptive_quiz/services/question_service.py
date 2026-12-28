@@ -10,18 +10,26 @@ import json
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import HTTPException
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from app.adaptive_quiz.prompts import HUMAN_PROMPT, SYSTEM_PROMPT
-from app.adaptive_quiz.services.material_service import Passage, topic_passages
+from app.adaptive_quiz.services.material_service import Passage, document_passages, topic_passages
 from app.llm.client import get_chat_model
 from app.mongodb import db
 from app.schemas.practice import Difficulty, GeneratedQuestion
 
 MAX_COVERED_CONCEPTS = 30
+
+
+class NoMaterialError(HTTPException):
+    """The uploaded material has nothing to base questions about a topic on."""
+
+    def __init__(self) -> None:
+        super().__init__(status_code=409, detail="The uploaded material doesn't cover this topic yet")
 
 
 class _QuestionDraft(BaseModel):
@@ -37,7 +45,9 @@ class _QuestionDraft(BaseModel):
 
 
 class _QuestionBatch(BaseModel):
-    questions: list[_QuestionDraft] = Field(min_length=1)
+    """Shape the LLM must return for one request."""
+
+    questions: list[_QuestionDraft] = Field(description="Empty if the material does not teach the topic")
 
 
 class QuestionGenerationService:
@@ -49,8 +59,12 @@ class QuestionGenerationService:
         topic: str,
         counts: Mapping[Difficulty, int],
         covered_concepts: Sequence[str] = (),
+        document: dict[str, Any] | None = None,
     ) -> list[GeneratedQuestion]:
-        """Return up to `counts[d]` new questions per difficulty, avoiding covered concepts."""
+        """Return up to `counts[d]` new questions per difficulty, avoiding covered concepts.
+
+        Uses all the topic's material, or only `document` if one is given.
+        """
         wanted = {difficulty: n for difficulty, n in counts.items() if n > 0}
         if not wanted:
             raise ValueError("Request at least one question")
@@ -60,12 +74,14 @@ class QuestionGenerationService:
         if topic not in course["topics"]:
             raise ValueError(f"Topic {topic!r} is not part of course {course_id}")
 
-        passages = await topic_passages(course_id, topic)
+        passages = await (document_passages(document, topic) if document else topic_passages(course_id, topic))
         if not passages:
-            raise HTTPException(status_code=409, detail="No uploaded material is available for this topic yet")
+            raise NoMaterialError
 
         llm = get_chat_model().with_structured_output(_QuestionBatch)
         batch: _QuestionBatch = await llm.ainvoke(_messages(course, topic, passages, wanted, covered_concepts))
+        if not batch.questions:
+            raise NoMaterialError
         questions = _to_questions(batch.questions, passages, wanted, course_id, topic)
         if not questions:
             raise HTTPException(

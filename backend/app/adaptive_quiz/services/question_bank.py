@@ -73,21 +73,25 @@ async def serve_unseen(
     return None
 
 
-async def top_up(course_id: str, topic: str, target: int = TARGET_PER_DIFFICULTY) -> int:
-    """Generate questions until each difficulty has `target` usable ones; return how many were added."""
-    have = await counts_by_difficulty(course_id, topic)
-    missing = {difficulty: max(0, target - have[difficulty]) for difficulty in DIFFICULTIES}
+async def top_up(course_id: str, topic: str, document: dict[str, Any] | None = None) -> int:
+    """Generate questions until each difficulty has enough usable ones; return how many were added.
+
+    With a document, count and generate only questions based on that document.
+    """
+    have = await counts_by_difficulty(course_id, topic, document and document["_id"])
+    missing = {difficulty: max(0, TARGET_PER_DIFFICULTY - have[difficulty]) for difficulty in DIFFICULTIES}
     if not any(missing.values()):
         return 0
     covered = await _bank.distinct("subtopic", {"course_id": course_id, "topic": topic})
-    questions = await QuestionGenerationService().generate(course_id, topic, missing, covered)
+    questions = await QuestionGenerationService().generate(course_id, topic, missing, covered, document)
     return len(await add_questions(questions, "ingestion"))
 
 
-async def counts_by_difficulty(course_id: str, topic: str) -> dict[Difficulty, int]:
-    """Count usable bank questions per difficulty for a topic."""
+async def counts_by_difficulty(course_id: str, topic: str, document_id: str | None = None) -> dict[Difficulty, int]:
+    """Count usable bank questions per difficulty for a topic, optionally from one document only."""
+    source = {"source_resource_id": document_id} if document_id else {}
     rows = await _bank.aggregate([
-        {"$match": {"course_id": course_id, "topic": topic, **_usable}},
+        {"$match": {"course_id": course_id, "topic": topic, **source, **_usable}},
         {"$group": {"_id": "$difficulty", "count": {"$sum": 1}}},
     ])
     counts = {row["_id"]: row["count"] async for row in rows}

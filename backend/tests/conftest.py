@@ -73,8 +73,8 @@ class FakeGenerator:
         self.fail = False
         self._ids = itertools.count(1)
 
-    async def generate(self, _service, course_id, topic, counts, covered_concepts=()):
-        self.calls.append({"counts": dict(counts), "covered": list(covered_concepts)})
+    async def generate(self, _service, course_id, topic, counts, covered_concepts=(), document=None):
+        self.calls.append({"counts": dict(counts), "covered": list(covered_concepts), "document": document})
         await asyncio.sleep(self.delay)
         if self.fail:
             raise RuntimeError("LLM unavailable")
