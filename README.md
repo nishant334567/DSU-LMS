@@ -79,16 +79,14 @@ Changing a course topic later does not retag previously uploaded documents.
 
 ### AI tutor
 
-Students can chat about a course topic in the AI tutor panel on the right of
-every page (`POST /api/v1/tutor/ask`). The backend checks the student's
-session and course access before retrieving anything, then retrieves the
-topic and course-wide passages most relevant to the question. The model must
-answer only from those passages and cite them; answers show their source
-pages. When no material exists, or the model cites nothing valid, the tutor
-says the material doesn't cover the question instead of answering. The
-explanation is pitched to the student's mastery level for the topic, and the
-last few turns are sent along for follow-up questions. Conversations are not
-stored.
+Students can ask any question in the AI tutor panel on the right of every page
+(`POST /api/v1/tutor/ask`); there is no course or topic to choose. The backend
+checks the student's session, then searches all material uploaded to the
+courses they can access and keeps the most relevant passages. The model must
+answer only from those passages and cite them; answers show their source pages.
+When nothing is found, or the model cites nothing valid, the tutor says the
+material doesn't cover the question instead of answering. The last few turns
+are sent along for follow-up questions. Conversations are not stored.
 
 ### Class mastery heatmap
 

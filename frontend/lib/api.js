@@ -236,10 +236,10 @@ export function fetchMasteryHeatmap(token, courseId, signal) {
   );
 }
 
-export function askTutor({ studentId, token, courseId, topic, question, history }) {
+export function askTutor({ studentId, token, question, history }) {
   return postJson(
     "/api/v1/tutor/ask",
-    { student_id: studentId, course_id: courseId, topic, question, history },
+    { student_id: studentId, question, history },
     "The tutor could not answer. Please try again.",
     token,
   );

@@ -1,25 +1,30 @@
 """Course material retrieval from the RAG service.
 
-Fetches topic-specific and course-wide chunks for a topic, checks that they
-belong to the requested course and topic, and splits them into short numbered
-passages for question prompts. Results are cached per topic for a few minutes,
-so a quiz session and its background prefetches retrieve material only once.
+Fetches chunks by scope (a course and the topic its material was uploaded
+under), checks that they belong to that scope, and splits them into short
+passages for prompts. Quizzes use one topic plus course-wide material, cached
+per topic for a few minutes so a session and its prefetches retrieve it only
+once; the tutor searches every scope a student's courses have material in.
 """
 
 import asyncio
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
 from app.api.courses import COURSE_WIDE_TOPIC_ID
+from app.mongodb import db
 from app.rag import rag_request
 
 MAX_MATERIAL_CHARS = 6000
 PASSAGE_SIZE = 500
 RAG_TOP_K = 4
 CACHE_TTL_SECONDS = 10 * 60
+
+Scope = tuple[str, str]  # (course ID, topic ID the material was uploaded under)
 
 
 class Chunk(BaseModel):
@@ -47,32 +52,42 @@ _cache: dict[tuple[str, str], tuple[float, asyncio.Task[list[Passage]]]] = {}
 
 
 async def retrieve_chunks(course_id: str, topic: str, query: str) -> list[Chunk]:
-    """Return the best chunks for a query from the topic and course-wide material."""
-    topic_ids = (topic, COURSE_WIDE_TOPIC_ID)
-    responses = await asyncio.gather(
-        *(
-            rag_request(
-                "POST",
-                "/retrieve",
-                json={"query": query, "course_id": course_id, "topic_id": tid, "top_k": RAG_TOP_K},
-            )
-            for tid in topic_ids
-        )
-    )
+    """Return the best chunks for a query, split evenly between topic and course-wide material."""
+    groups = await _search([(course_id, topic), (course_id, COURSE_WIDE_TOPIC_ID)], query)
+    return [chunk for group in groups for chunk in _fit(group, MAX_MATERIAL_CHARS // len(groups))]
 
-    chunks: list[Chunk] = []
-    seen: set[str] = set()
-    for topic_id, response in zip(topic_ids, responses):
-        remaining = MAX_MATERIAL_CHARS // len(topic_ids)
-        for chunk in _parse_chunks(response):
-            if chunk.course_id != course_id or chunk.topic_id != topic_id:
-                raise HTTPException(status_code=502, detail="RAG returned material for a different course or topic")
-            if chunk.chunk_id not in seen and remaining > 0 and chunk.text.strip():
-                chunk.text = chunk.text[:remaining]
-                chunks.append(chunk)
-                seen.add(chunk.chunk_id)
-                remaining -= len(chunk.text)
-    return chunks
+
+async def search_courses(course_ids: Sequence[str], query: str) -> list[Chunk]:
+    """Return the best chunks for a query from all material uploaded to the given courses."""
+    uploads = db.course_documents.find({"course_id": {"$in": list(course_ids)}}, {"course_id": 1, "topic_id": 1})
+    scopes = sorted({(upload["course_id"], upload["topic_id"]) async for upload in uploads})
+    chunks = [chunk for group in await _search(scopes, query) for chunk in group]
+    return _fit(sorted(chunks, key=lambda chunk: chunk.score, reverse=True), MAX_MATERIAL_CHARS)
+
+
+async def _search(scopes: Sequence[Scope], query: str) -> list[list[Chunk]]:
+    """Return the matching chunks of each scope, rejecting any from outside it."""
+    responses = await asyncio.gather(*(
+        rag_request("POST", "/retrieve", json={
+            "query": query, "course_id": course_id, "topic_id": topic_id, "top_k": RAG_TOP_K,
+        })
+        for course_id, topic_id in scopes
+    ))
+    groups = [_parse_chunks(response) for response in responses]
+    if any((chunk.course_id, chunk.topic_id) != scope for scope, group in zip(scopes, groups) for chunk in group):
+        raise HTTPException(status_code=502, detail="RAG returned material for a different course or topic")
+    return groups
+
+
+def _fit(chunks: Iterable[Chunk], budget: int) -> list[Chunk]:
+    """Keep chunks in order until the character budget runs out, shortening the last one."""
+    kept = []
+    for chunk in chunks:
+        if budget > 0 and chunk.text.strip():
+            chunk.text = chunk.text[:budget]
+            budget -= len(chunk.text)
+            kept.append(chunk)
+    return kept
 
 
 def to_passages(chunks: list[Chunk]) -> list[Passage]:

@@ -302,7 +302,7 @@ export default function DashboardPage() {
   const headerLabel = auth?.role === "faculty" ? "FACULTY SPACE" : "STUDENT DASHBOARD";
 
   const tutor = auth?.role === "student" && dashboard
-    ? <AiTutor key={dashboard.student._id} studentId={dashboard.student._id} token={auth.token} courses={dashboard.enrolled_courses} />
+    ? <AiTutor key={dashboard.student._id} studentId={dashboard.student._id} token={auth.token} />
     : <EmptyState>{auth?.role === "faculty" ? "The AI tutor is available to students." : "Sign in as a student to chat with the AI tutor."}</EmptyState>;
 
   return (

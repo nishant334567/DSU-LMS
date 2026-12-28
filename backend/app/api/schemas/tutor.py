@@ -15,8 +15,6 @@ class TutorTurn(SeedModel):
 
 class TutorRequest(SeedModel):
     student_id: Identifier
-    course_id: Identifier
-    topic: str = Field(min_length=1)
     question: str = Field(min_length=1, max_length=1000)
     history: list[TutorTurn] = Field(default_factory=list, max_length=12)
 

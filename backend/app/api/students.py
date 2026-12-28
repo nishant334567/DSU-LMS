@@ -3,9 +3,9 @@
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header
 
-from app.access import department_filter
+from app.access import department_courses, require_student
 from app.adaptive_quiz.services.result_service import student_progress
 from app.api.auth import require_session
 from app.mongodb import db
@@ -14,27 +14,17 @@ from app.mongodb import db
 router = APIRouter(prefix="/api/v1/students", tags=["students"])
 
 
-async def department_courses(student: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return the courses a student can access: those in their department."""
-    query = department_filter(student.get("department"))
-    return [] if query is None else await db.courses.find(query).to_list(None)
-
-
 @router.get("/{student_id}/quiz-progress")
 async def get_quiz_progress(student_id: str, authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
     """Return the signed-in student's mastery and latest quiz result for every course topic."""
     require_session(authorization, "student", student_id)
-    student = await db.students.find_one({"_id": student_id})
-    if student is None:
-        raise HTTPException(status_code=404, detail="Student not found")
+    student = await require_student(student_id)
     return await student_progress(student_id, await department_courses(student))
 
 
 @router.get("/{student_id}/dashboard")
 async def get_student_dashboard(student_id: str) -> Dict[str, Any]:
-    student = await db.students.find_one({"_id": student_id})
-    if student is None:
-        raise HTTPException(status_code=404, detail="Student not found")
+    student = await require_student(student_id)
 
     enrolled_courses = await department_courses(student)
     course_ids = [course["_id"] for course in enrolled_courses]

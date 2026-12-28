@@ -20,11 +20,23 @@ def department_filter(department: str | None) -> dict[str, Any] | None:
     return {"department": {"$regex": f"^{re.escape(department)}$", "$options": "i"}}
 
 
-async def authorized_course(student_id: str, course_id: str) -> dict[str, Any]:
-    """Return the course if the student may use it; raise 404 or 403 otherwise."""
-    student = await db.students.find_one({"_id": student_id}, {"department": 1})
+async def require_student(student_id: str) -> dict[str, Any]:
+    """Return the student, or raise 404."""
+    student = await db.students.find_one({"_id": student_id})
     if student is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    return student
+
+
+async def department_courses(student: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the courses a student can access: those in their department."""
+    query = department_filter(student.get("department"))
+    return [] if query is None else await db.courses.find(query).to_list(None)
+
+
+async def authorized_course(student_id: str, course_id: str) -> dict[str, Any]:
+    """Return the course if the student may use it; raise 404 or 403 otherwise."""
+    student = await require_student(student_id)
     course = await db.courses.find_one({"_id": course_id})
     if course is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")

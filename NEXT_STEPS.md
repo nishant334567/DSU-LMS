@@ -16,7 +16,7 @@
   shows topic mastery with the latest score, and the completion screen shows
   how mastery moved.
 - Faculty see a class mastery heatmap (students vs topics) per course.
-- Students can ask a grounded AI tutor about a topic; answers cite source
+- Students can ask a grounded AI tutor any question; answers cite source
   pages and say so when the material does not cover the question.
 
 ## Next steps

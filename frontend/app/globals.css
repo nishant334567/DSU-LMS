@@ -102,8 +102,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .mastery-card { background: #fcfcf8; }
 .heat-callout { margin-top: 16px; }
 .tutor-chat { height: 100%; display: flex; flex-direction: column; }
-.tutor-context { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #f0f2ed; }
-.tutor-context select { min-width: 0; padding: 8px 10px; border: 1px solid #dfe6dc; border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; }
 .tutor-thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 0; }
 .tutor-turn { margin: 0; padding: 10px 13px; border-radius: 12px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .tutor-turn.is-student { align-self: flex-end; max-width: 85%; background: #eef4ec; color: #245c48; white-space: pre-wrap; }
