@@ -175,10 +175,21 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .role-pill.is-active { background: #245c48; border-color: #245c48; color: #fff; }
 .profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .profile-fields label { display: grid; gap: 6px; color: #516158; font-size: 11px; font-weight: 700; }
-.profile-fields input, .profile-fields select { padding: 10px 12px; border: 1px solid #dfe6dc; border-radius: 9px; background: #fff; color: var(--ink); font-size: 13px; }
+.profile-fields input, .profile-fields select, .profile-fields textarea { padding: 10px 12px; border: 1px solid #dfe6dc; border-radius: 9px; background: #fff; color: var(--ink); font-size: 13px; }
 .course-item-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .course-edit-button { border: 1px solid #dfe6dc; border-radius: 8px; padding: 6px 12px; background: #fff; color: #245c48; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
 .course-edit-button:hover { background: #f3f8f2; }
+.course-edit-button:disabled { cursor: wait; opacity: .65; }
+label.course-edit-button { position: relative; }
+label.course-edit-button:focus-within { outline: 3px solid #a3c6b0; outline-offset: 3px; }
+.document-row { padding-top: 17px; border-top: 1px solid #f0f2ed; }
+.review-question { margin-top: 20px; padding-top: 17px; border-top: 1px solid #f0f2ed; }
+.review-text { margin: 10px 0; font-size: 15px; font-weight: 700; line-height: 1.5; white-space: pre-wrap; }
+.review-options { margin: 0; padding-left: 24px; list-style: upper-alpha; font-size: 13px; line-height: 1.7; }
+.review-options .is-correct { color: #39704e; font-weight: 700; }
+.review-actions { display: flex; gap: 10px; margin-top: 12px; }
+.profile-fields .is-wide { grid-column: 1 / -1; }
+.profile-fields textarea { font: inherit; font-size: 13px; font-weight: 400; resize: vertical; }
 .document-list { margin-top: 30px; }
 .document-list h3 { font-size: 15px; }
 .document-error { color: #934a40; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

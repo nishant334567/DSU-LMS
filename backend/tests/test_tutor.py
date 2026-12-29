@@ -5,7 +5,7 @@ import pytest
 from app.adaptive_quiz.services import material_service
 from app.mongodb import db
 from app.tutor import service as tutor
-from tests.conftest import COURSE_ID, STUDENT_ID, FakeStructuredLLM, fake_rag_chunks
+from tests.conftest import COURSE_ID, STUDENT_ID, FakeStructuredLLM, add_document, fake_rag_chunks
 
 URL = "/api/v1/tutor/ask"
 
@@ -15,16 +15,11 @@ def _ask(question: str = "What is few-shot prompting?", history: list | None = N
     return {"student_id": STUDENT_ID, "question": question, "history": history or []}
 
 
-async def _upload(course_id: str, topic_id: str) -> None:
-    """Record material uploaded to a course under a topic."""
-    await db.course_documents.insert_one({"_id": f"{course_id}-{topic_id}", "course_id": course_id, "topic_id": topic_id})
-
-
 @pytest.fixture
 async def rag(client, monkeypatch):
     """One upload and a fake RAG service with two chunks per scope; returns the list of requests."""
     calls = []
-    await _upload(COURSE_ID, "Prompting")
+    await add_document()
     monkeypatch.setattr(material_service, "rag_request", fake_rag_chunks(calls, chunks_per_topic=2, text="Few-shot."))
     return calls
 
@@ -75,8 +70,8 @@ async def test_searches_all_material_of_accessible_courses_only(client, rag, mon
         {**course, "_id": "CRS-SAME-DEPT", "department": "CSE"},
         {**course, "_id": "CRS-OTHER-DEPT", "department": "ece"},
     ])
-    await _upload("CRS-SAME-DEPT", "__course_wide__")
-    await _upload("CRS-OTHER-DEPT", "__course_wide__")
+    await add_document("__course_wide__", course_id="CRS-SAME-DEPT")
+    await add_document("__course_wide__", course_id="CRS-OTHER-DEPT")
     _llm(monkeypatch, supported=True, answer="x", source_numbers=[1])
 
     assert (await client.post(URL, json=_ask())).status_code == 200

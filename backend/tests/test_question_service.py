@@ -4,7 +4,8 @@ import pytest
 
 from app.adaptive_quiz.services import material_service, question_service
 from app.adaptive_quiz.services.question_service import NoMaterialError, QuestionGenerationService
-from tests.conftest import COURSE_ID, TOPIC, FakeStructuredLLM, fake_rag_chunks
+from app.mongodb import db
+from tests.conftest import COURSE_ID, TOPIC, FakeStructuredLLM, add_document, fake_rag_chunks
 
 
 def _draft(difficulty: str, source_number: int = 1) -> dict:
@@ -14,9 +15,10 @@ def _draft(difficulty: str, source_number: int = 1) -> dict:
 
 
 @pytest.fixture
-def rag_calls(monkeypatch):
+async def rag_calls(monkeypatch):
     """Serve one chunk per topic id from a fake RAG service and count requests."""
     calls = []
+    await add_document()
     material_service.invalidate_course(COURSE_ID)
     monkeypatch.setattr(material_service, "rag_request", fake_rag_chunks(calls))
     return calls
@@ -48,15 +50,22 @@ async def test_material_is_retrieved_once_per_topic(course, rag_calls, monkeypat
 async def test_document_fill_uses_only_that_documents_chunks(course, rag_calls, monkeypatch):
     llm = FakeStructuredLLM(questions=[_draft("easy")])
     monkeypatch.setattr(question_service, "get_chat_model", lambda: llm)
-    document = {"_id": "d1", "course_id": COURSE_ID, "topic_id": "__course_wide__"}  # the fake chunks' doc_id
+    document = {"_id": await add_document("__course_wide__"), "course_id": COURSE_ID, "topic_id": "__course_wide__"}
 
     [question] = await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1}, document=document)
 
-    assert question.source_resource_id == "d1"
+    assert question.source_resource_id == document["_id"] and question.source_chunk_id == "c-__course_wide__-0"
     assert [(call["topic_id"], call["query"]) for call in rag_calls] == [("__course_wide__", TOPIC)]
     with pytest.raises(NoMaterialError):
-        await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1}, document={**document, "_id": "d2"})
+        await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1}, document={**document, "_id": "other"})
     assert len(llm.prompts) == 1
+
+
+async def test_deleted_documents_are_not_used(course, rag_calls):
+    await db.course_documents.delete_many({})  # the RAG service still returns their chunks
+
+    with pytest.raises(NoMaterialError):
+        await QuestionGenerationService().generate(COURSE_ID, TOPIC, {"easy": 1})
 
 
 async def test_no_questions_means_the_topic_is_not_covered(course, rag_calls, monkeypatch):

@@ -1,61 +1,62 @@
-"""End-to-end quiz tests through the FastAPI app, with a fake LLM.
-
-Covers dry run B: Q1 comes from the ingestion bank, later questions come from
-background prefetch, a student never sees a question twice, and unused live
-questions stay in the bank.
-"""
+"""End-to-end quiz tests through the FastAPI app: quizzes use approved questions only."""
 
 from app.adaptive_quiz.services import question_bank as bank
 from app.mongodb import db
-from tests.conftest import COURSE_ID, STUDENT_ID, TOPIC, answer, make_question
+from tests.conftest import COURSE_ID, STUDENT_ID, TOPIC, add_approved, answer, make_question
 
 
-async def test_full_quiz_uses_bank_then_prefetch(client, fake_llm):
-    await bank.add_questions([make_question(d, f"bank-{d}-{i}") for d in ("easy", "medium", "hard") for i in range(4)],
-                             "ingestion")
-
-    start = await client.post("/api/v1/quiz/sessions", json={
-        "student_id": STUDENT_ID, "course_id": COURSE_ID, "topic": TOPIC, "maximum_questions": 5,
+async def _start(client, maximum_questions: int = 5):
+    """Ask for a new quiz on the test topic."""
+    return await client.post("/api/v1/quiz/sessions", json={
+        "student_id": STUDENT_ID, "course_id": COURSE_ID, "topic": TOPIC, "maximum_questions": maximum_questions,
     })
-    assert start.status_code == 201, start.text
-    session_id, question = start.json()["session_id"], start.json()["question"]
-    assert question["question_id"].startswith("q-bank-easy")  # Q1 served instantly from the bank
 
-    served = [question["question_id"]]
-    for number, correct in enumerate([True, True, True, False, True], start=1):
-        result = await answer(client, session_id, served[-1], correct)
-        if number < 5:
+
+async def test_full_quiz_serves_distinct_approved_questions_from_all_documents(client):
+    await add_approved(*[make_question(d, f"{d}-{i}", document_id=f"doc-{i}")
+                         for d in ("easy", "medium", "hard") for i in range(2)])
+    await bank.add_questions([make_question("easy", "unreviewed")])
+
+    session = (await _start(client)).json()
+    served = [session["question"]["question_id"]]
+    for correct in (True, True, True, False, True):
+        result = await answer(client, session["session_id"], served[-1], correct)
+        if result["next_question"]:
             served.append(result["next_question"]["question_id"])
-    assert result["status"] == "completed"
 
-    assert len(set(served)) == 5
-    assert all("live" in qid for qid in served[1:])  # Q2 to Q5 came from prefetch
-    assert all(len(call["counts"]) == 1 for call in fake_llm.calls)  # one question per generation
-    assert len(fake_llm.calls) <= 7  # at most two per prefetched question, minus shared slots
-    live_in_bank = await db.question_bank.count_documents({"origin": "live", "session_id": session_id})
-    assert live_in_bank == len(fake_llm.calls)  # unused live questions were kept
+    assert result["status"] == "completed"
+    assert len(set(served)) == 5 and "q-unreviewed" not in served
+    assert {q["source_resource_id"] async for q in db.question_bank.find({"_id": {"$in": served}})} == {"doc-0", "doc-1"}
     seen = await db.student_seen_questions.distinct("question_id", {"student_id": STUDENT_ID})
     assert sorted(seen) == sorted(served)
 
 
-async def test_falls_back_to_bank_when_llm_fails(client, fake_llm):
-    fake_llm.fail = True
-    await bank.add_questions([make_question("easy", "only-easy"), make_question("medium", "only-medium")],
-                             "ingestion")
+async def test_quiz_needs_an_approved_question(client):
+    await bank.add_questions([make_question("easy", "waiting")])
 
-    start = await client.post("/api/v1/quiz/sessions", json={
-        "student_id": STUDENT_ID, "course_id": COURSE_ID, "topic": TOPIC, "maximum_questions": 2,
-    })
-    session_id, first = start.json()["session_id"], start.json()["question"]["question_id"]
-    result = await answer(client, session_id, first, correct=True)
+    response = await _start(client)
 
-    assert result["next_question"]["question_id"] == "q-only-medium"
+    assert response.status_code == 409 and "approved" in response.json()["detail"]
 
 
-async def test_empty_bank_generates_first_question_live(client, fake_llm):
-    start = await client.post("/api/v1/quiz/sessions", json={
-        "student_id": STUDENT_ID, "course_id": COURSE_ID, "topic": TOPIC, "maximum_questions": 3,
-    })
+async def test_quiz_is_shortened_to_the_approved_questions(client):
+    await add_approved(make_question("easy", "a"), make_question("hard", "b"))
 
-    assert start.status_code == 201, start.text
-    assert start.json()["question"]["question_id"].startswith("q-live-easy")
+    session = (await _start(client)).json()
+    assert session["maximum_questions"] == 2
+    first = await answer(client, session["session_id"], session["question"]["question_id"], correct=True)
+    last = await answer(client, session["session_id"], first["next_question"]["question_id"], correct=True)
+
+    assert last["status"] == "completed"
+
+
+async def test_quiz_finishes_early_when_questions_are_removed_midway(client):
+    await add_approved(make_question("easy", "a"), make_question("easy", "b"))
+    session = (await _start(client)).json()
+    question_id = session["question"]["question_id"]
+    await db.question_bank.update_many({"_id": {"$ne": question_id}}, {"$set": {"review_status": "rejected"}})
+
+    result = await answer(client, session["session_id"], question_id, correct=True)
+
+    assert result["status"] == "completed" and result["is_correct"] is True
+    assert (await db.quiz_results.find_one({}))["total_questions"] == 1

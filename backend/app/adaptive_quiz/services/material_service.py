@@ -2,9 +2,10 @@
 
 Fetches chunks by scope (a course and the topic its material was uploaded
 under), checks that they belong to that scope, and splits them into short
-passages for prompts. Quizzes use one topic plus course-wide material, cached
-per topic for a few minutes so a session and its prefetches retrieve it only
-once; the tutor searches every scope a student's courses have material in.
+passages for prompts. Question generation uses one document, or one topic plus
+course-wide material, cached per topic for a few minutes; the tutor searches
+every scope a student's courses have material in. The RAG service keeps chunks
+of documents deleted in the LMS, so those are dropped here.
 """
 
 import asyncio
@@ -68,7 +69,7 @@ async def search_courses(course_ids: Sequence[str], query: str) -> list[Chunk]:
 
 
 async def _search(scopes: Sequence[Scope], query: str, top_k: int = RAG_TOP_K) -> list[list[Chunk]]:
-    """Return the matching chunks of each scope, rejecting any from outside it."""
+    """Return each scope's matching chunks from current documents, rejecting any from outside the scope."""
     responses = await asyncio.gather(*(
         rag_request("POST", "/retrieve", json={
             "query": query, "course_id": course_id, "topic_id": topic_id, "top_k": top_k,
@@ -78,7 +79,8 @@ async def _search(scopes: Sequence[Scope], query: str, top_k: int = RAG_TOP_K) -
     groups = [_parse_chunks(response) for response in responses]
     if any((chunk.course_id, chunk.topic_id) != scope for scope, group in zip(scopes, groups) for chunk in group):
         raise HTTPException(status_code=502, detail="RAG returned material for a different course or topic")
-    return groups
+    current = set(await db.course_documents.distinct("_id", {"course_id": {"$in": [scope[0] for scope in scopes]}}))
+    return [[chunk for chunk in group if chunk.doc_id in current] for group in groups]
 
 
 def _fit(chunks: Iterable[Chunk], budget: int) -> list[Chunk]:
@@ -123,7 +125,7 @@ async def document_passages(document: dict[str, Any], topic: str) -> list[Passag
 
 
 def invalidate_course(course_id: str) -> None:
-    """Drop cached passages for a course, for example after new material is ingested."""
+    """Drop cached passages for a course, for example after material is ingested or deleted."""
     for key in [key for key in _cache if key[0] == course_id]:
         del _cache[key]
 

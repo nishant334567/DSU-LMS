@@ -47,9 +47,11 @@ def build_adaptive_quiz_graph(
 
     def route_validation(
         state: AdaptiveQuizState,
-    ) -> Literal["response", "retry", "error"]:
+    ) -> Literal["response", "retry", "complete", "error"]:
         if state.get("next_action") == "error":
             return "error"
+        if state.get("next_action") == "complete":
+            return "complete"
         if state.get("question_is_valid"):
             return "response"
         if state.get("question_validation_attempts", 0) <= validation_retry_limit:
@@ -62,6 +64,7 @@ def build_adaptive_quiz_graph(
         {
             "response": "collect_student_response",
             "retry": "generate_question",
+            "complete": "save_result",
             "error": END,
         },
     )

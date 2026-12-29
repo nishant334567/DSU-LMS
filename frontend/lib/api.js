@@ -130,9 +130,59 @@ export function uploadCourseDocument(token, courseId, scope, topic, file) {
   );
 }
 
+function documentUrl(courseId, documentId) {
+  return `/api/v1/courses/${encodeURIComponent(courseId)}/documents/${encodeURIComponent(documentId)}`;
+}
+
+export function replaceCourseDocument(token, courseId, documentId, file) {
+  const body = new FormData();
+  body.append("file", file);
+  return requestJson(
+    `${documentUrl(courseId, documentId)}/replace`,
+    { method: "POST", headers: { Authorization: `Bearer ${token}` }, body },
+    "Could not replace the document.",
+  );
+}
+
+export function deleteCourseDocument(token, courseId, documentId) {
+  return requestJson(
+    documentUrl(courseId, documentId),
+    { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
+    "Could not delete the document.",
+  );
+}
+
+export function fetchDocumentQuestions(token, courseId, documentId, signal) {
+  return requestJson(
+    `${documentUrl(courseId, documentId)}/questions`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+    "Could not load the questions.",
+  );
+}
+
+export function approveAllQuestions(token, courseId, documentId) {
+  return requestJson(
+    `${documentUrl(courseId, documentId)}/questions/approve-all`,
+    { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+    "Could not approve the questions.",
+  );
+}
+
+export function updateQuestion(token, courseId, questionId, changes) {
+  return requestJson(
+    `/api/v1/courses/${encodeURIComponent(courseId)}/questions/${encodeURIComponent(questionId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(changes),
+    },
+    "Could not save the question.",
+  );
+}
+
 export function fetchDocumentStatus(token, courseId, documentId, signal) {
   return requestJson(
-    `/api/v1/courses/${encodeURIComponent(courseId)}/documents/${encodeURIComponent(documentId)}/status`,
+    `${documentUrl(courseId, documentId)}/status`,
     { headers: { Authorization: `Bearer ${token}` }, signal },
     "Could not check document status.",
   );

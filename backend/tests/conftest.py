@@ -19,8 +19,10 @@ import pytest
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from app.adaptive_quiz.services import question_bank
 from app.adaptive_quiz.services.question_service import QuestionGenerationService
 from app.api.auth import create_app_token
+from app.api.courses import COURSE_WIDE_TOPIC_ID
 from app.main import app
 from app.mongodb import DB_NAME, MONGODB_URI, db
 from app.schemas.practice import GeneratedQuestion
@@ -43,7 +45,7 @@ if not _mongo_available():
     pytest.skip("MongoDB is not running", allow_module_level=True)
 
 
-def make_question(difficulty: str, concept: str, topic: str = TOPIC) -> GeneratedQuestion:
+def make_question(difficulty: str, concept: str, topic: str = TOPIC, document_id: str = "doc-1") -> GeneratedQuestion:
     """Build a valid grounded question without calling an LLM."""
     return GeneratedQuestion(
         _id=f"q-{concept}",
@@ -55,13 +57,29 @@ def make_question(difficulty: str, concept: str, topic: str = TOPIC) -> Generate
         options=["A", "B", "C", "D"],
         correct_option=0,
         explanation=f"{concept} is A.",
-        source_resource_id="doc-1",
+        source_resource_id=document_id,
         source_chunk_id="chunk-1",
         source_quote="Some passage.",
         source_filename="notes.pdf",
         source_page=1,
         generated_at=datetime.now(timezone.utc),
     )
+
+
+async def add_approved(*questions: GeneratedQuestion) -> None:
+    """Store questions in the bank as already approved by faculty."""
+    await question_bank.add_questions(questions)
+    await db.question_bank.update_many({}, {"$set": {"review_status": "approved"}})
+
+
+async def add_document(topic_id: str = TOPIC, document_id: str | None = None, course_id: str = COURSE_ID) -> str:
+    """Record an uploaded document and return its ID, by default the one fake RAG chunks cite."""
+    document_id = document_id or f"{course_id}-{topic_id}"
+    await db.course_documents.insert_one({
+        "_id": document_id, "document_id": document_id, "course_id": course_id, "topic_id": topic_id,
+        "scope": "course" if topic_id == COURSE_WIDE_TOPIC_ID else "topic", "status": "processing",
+    })
+    return document_id
 
 
 class FakeGenerator:
@@ -79,7 +97,7 @@ class FakeGenerator:
         if self.fail:
             raise RuntimeError("LLM unavailable")
         return [
-            make_question(difficulty, f"live-{difficulty}-{next(self._ids)}", topic)
+            make_question(difficulty, f"new-{difficulty}-{next(self._ids)}", topic)
             for difficulty, n in counts.items()
             for _ in range(n)
         ]
@@ -105,7 +123,7 @@ def fake_rag_chunks(calls: list, chunks_per_topic: int = 1, text: str = "x" * 70
     async def rag_request(method, path, json):
         calls.append(json)
         return {"chunks": [
-            {"chunk_id": f"c-{json['topic_id']}-{i}", "doc_id": "d1", "text": text, "source": "notes.pdf",
+            {"chunk_id": f"c-{json['topic_id']}-{i}", "doc_id": f"{json['course_id']}-{json['topic_id']}", "text": text, "source": "notes.pdf",
              "page": i + 1, "course_id": json["course_id"], "topic_id": json["topic_id"], "score": 0.9}
             for i in range(chunks_per_topic)
         ]}
@@ -148,6 +166,13 @@ async def app_client(role: str, user_id: str):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
                                      headers={"Authorization": f"Bearer {token}"}) as http:
             yield http
+
+
+@pytest.fixture
+async def faculty_client(course):
+    """An HTTP client signed in as the course's owner."""
+    async with app_client("faculty", FACULTY_ID) as http:
+        yield http
 
 
 @pytest.fixture

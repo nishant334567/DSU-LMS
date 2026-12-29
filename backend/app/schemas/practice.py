@@ -9,7 +9,7 @@ from app.schemas.base import IdentifiedDocument, Identifier
 
 
 Difficulty = Literal["easy", "medium", "hard"]
-ReviewStatus = Literal["unreviewed", "approved", "rejected"]
+ReviewStatus = Literal["pending", "approved", "rejected"]
 
 
 class GeneratedQuestion(IdentifiedDocument):
@@ -35,10 +35,14 @@ class GeneratedQuestion(IdentifiedDocument):
 
 
 class BankQuestion(GeneratedQuestion):
-    """A generated question kept in a topic's question bank for reuse."""
+    """A generated question kept in a topic's question bank, awaiting or past faculty review.
 
-    origin: Literal["ingestion", "live"]
-    review_status: ReviewStatus = "unreviewed"
+    Origin "live" and `session_id` only occur on questions stored before quizzes
+    were limited to approved questions.
+    """
+
+    origin: Literal["ingestion", "live"] = "ingestion"
+    review_status: ReviewStatus = "pending"
     session_id: Optional[Identifier] = None
 
 

@@ -46,9 +46,8 @@ npm run dev
 
 Open `http://localhost:3000` and enter a student ID from the seed data.
 Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
-starting Next.js if the backend runs elsewhere. The proxy timeout is three minutes
-in case a quiz question has to be generated live. Performance combines published
-marks by total marks. The Topic mastery card shows each quiz topic's BKT
+starting Next.js if the backend runs elsewhere. The proxy timeout is three
+minutes. Performance combines published marks by total marks. The Topic mastery card shows each quiz topic's BKT
 mastery and latest score from `GET /api/v1/students/{id}/quiz-progress`.
 This prototype is intended for fictional data only.
 
@@ -73,8 +72,8 @@ the exact selected topic text or the reserved `__course_wide__` topic for
 course-wide documents. Topic quizzes retrieve both kinds of material, require
 an authenticated student in the course's department, and show a source for
 each question and a supporting quote after the answer. Generated questions
-must cite a valid source passage, but no model yet reviews them against it, so
-this is not a guarantee of correctness. A quiz cannot start without material.
+must cite a valid source passage, and faculty approve them before students
+see them.
 Changing a course topic later does not retag previously uploaded documents.
 
 ### AI tutor
@@ -97,33 +96,34 @@ student's average level. A callout names the topic where the largest share of
 students is still getting started. Data comes from
 `GET /api/v1/courses/{course_id}/mastery-heatmap`, open only to the course owner.
 
-### Question bank and prefetch
+### Question bank and faculty review
 
-Quiz answers return quickly because questions are prepared ahead of time:
+Students only get questions that faculty approved:
 
-- **Bank at ingestion:** when a document's status check first sees
-  `completed`, the backend fills the `question_bank` collection in the
-  background with up to 4 easy, 4 medium and 4 hard questions per topic
-  (`unreviewed`), based only on that document. Topics it doesn't teach are
-  skipped. To fill from all of a course's material, faculty can call
-  `POST /api/v1/courses/{course_id}/question-bank/refill`;
-  `GET /api/v1/courses/{course_id}/question-bank` shows the counts.
-- **Prefetch:** whenever a question is shown, the API predicts the next
-  difficulty for a right and a wrong answer (BKT) and generates one question
-  for each in the background. Slots live in `quiz_prefetch` by session, so a
-  resumed session finds them. The last question gets no prefetch.
-- **Serving order:** the session's prefetched question (waiting up to 5
-  seconds if it is still generating), then an unseen bank question, then a
-  live generation, then the bank at the nearest other difficulty.
-- **Nothing is wasted:** every live question is stored in the bank, so an
-  unused or late prefetch serves later sessions.
+- **Generation:** when a document's status check first sees `completed`, the
+  backend fills the `question_bank` collection in the background with up to
+  4 easy, 4 medium and 4 hard questions per topic, based only on that document.
+  Topics it doesn't teach are skipped. Each question keeps its document ID
+  (`source_resource_id`) and chunk ID (`source_chunk_id`) and starts as
+  `pending`. To fill from all of a course's material, faculty can call
+  `POST /api/v1/courses/{course_id}/question-bank/refill`.
+- **Review:** a course's Documents page shows each document's pending and
+  approved counts. Review questions opens its questions, where faculty can
+  edit, approve or reject each one, or approve all pending ones.
+- **Delete or replace:** both remove the document's questions. Replacing keeps
+  the old document's coverage. The RAG service has no delete endpoint, so it
+  still stores the old PDF and chunks; the LMS ignores chunks of documents it
+  no longer lists.
+- **Quizzes:** questions are pulled per topic across all documents, at the
+  difficulty matching the student's mastery or else the nearest one. A quiz is
+  shortened when fewer approved questions are left, and can't start with none.
 - **Never twice:** `student_seen_questions` records each question served to a
   student under a unique index.
 - **Saved results:** a finished quiz is stored once in `quiz_results`, keyed by
   session ID, with score and mastery before and after.
 
-Retrieved material is cached per topic for 10 minutes and refreshed when new
-material finishes ingesting.
+Retrieved material is cached per topic for 10 minutes and refreshed when
+material is ingested, replaced or deleted.
 
 ## Run the tests
 

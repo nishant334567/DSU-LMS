@@ -6,10 +6,10 @@
   create courses and topics and upload course-wide or topic-specific PDFs.
 - Topic quizzes use retrieved course material, show a source for each question,
   and show the supporting passage with answer feedback.
-- Questions come from a per-topic question bank filled at ingestion and from a
-  background prefetch of the next question for both possible answers, so
-  answers return without waiting for the LLM. Each student sees a question at
-  most once.
+- Questions are generated per document at ingestion and start as pending.
+  Faculty edit, approve or reject them per document, and quizzes serve only
+  approved ones, pulled per topic. Each student sees a question at most once.
+- Deleting or replacing a document removes its questions.
 - Quiz sessions use MongoDB checkpoints and update topic mastery. Course access
   currently relies on matching departments, not explicit enrollment.
 - Each completed quiz is saved once in `quiz_results`. The student dashboard
@@ -21,10 +21,9 @@
 
 ## Next steps
 
-1. **Let faculty review the question bank.** Questions are stored as
-   `unreviewed`. Add a Course Studio view where faculty approve or reject them
-   (approved questions are already served first, rejected ones never), and add
-   a model check of each question against its source before it is served.
+1. **Delete material from the RAG service.** Add a delete endpoint there and
+   call it when a document is deleted or replaced. Until then the LMS ignores
+   leftover chunks, but they still take up places in search results.
 2. **Make quiz failures recoverable.** Handle malformed model responses without
    permanently ending the session, preserve answer feedback on resume, and
    align retrieval and model deadlines with the frontend request timeout.
@@ -33,8 +32,7 @@
    a student enrollment flow. Authorize quizzes, tutoring, and course material
    against enrollment instead of department membership alone.
 4. **Improve document management.** Make ingestion failures and readiness clear,
-   and define how edits to topics, document replacement, and deletion update
-   indexed material so citations and retrieval stay accurate.
+   and define how edits to topics update indexed material so citations and retrieval stay accurate.
 
 ## Known limits
 

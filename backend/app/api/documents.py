@@ -1,8 +1,9 @@
 """Faculty course documents and question bank API.
 
-Uploads PDFs to the RAG service, tracks their ingestion status, and once a
-document finishes ingesting, fills the question bank from that document for the
-topics it covers in the background, so quizzes can start from ready-made questions.
+Uploads, replaces and deletes a course's PDFs, tracks their ingestion status,
+and once a document finishes ingesting, fills the question bank from it in the
+background with pending questions for the topics it covers. A document's
+questions are removed with it.
 """
 
 import logging
@@ -14,7 +15,12 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Header, HTTPExceptio
 from pymongo.errors import PyMongoError
 
 from app.adaptive_quiz.services.material_service import invalidate_course
-from app.adaptive_quiz.services.question_bank import counts_by_difficulty, top_up
+from app.adaptive_quiz.services.question_bank import (
+    counts_by_difficulty,
+    delete_document_questions,
+    review_counts,
+    top_up,
+)
 from app.adaptive_quiz.services.question_service import NoMaterialError
 from app.api.auth import decode_app_token
 from app.api.courses import COURSE_WIDE_TOPIC_ID
@@ -22,6 +28,7 @@ from app.mongodb import db
 from app.rag import rag_request
 
 router = APIRouter(prefix="/api/v1/courses", tags=["course documents"])
+Scope = Literal["course", "topic"]
 MAX_PDF_SIZE = 15 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
@@ -38,10 +45,24 @@ async def require_course_owner(course_id: str, authorization: str | None) -> dic
     return course
 
 
+async def require_document(
+    course_id: str, document_id: str, authorization: str | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return the faculty member's own course and one of its documents, or raise."""
+    course = await require_course_owner(course_id, authorization)
+    document = await db.course_documents.find_one({"_id": document_id, "course_id": course_id})
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return course, document
+
+
 @router.get("/{course_id}/documents")
 async def list_documents(course_id: str, authorization: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    """Return a course's documents, newest first, each with its question count per review status."""
     await require_course_owner(course_id, authorization)
-    return await db.course_documents.find({"course_id": course_id}, {"_id": 0}).sort("uploaded_at", -1).to_list(None)
+    documents = await db.course_documents.find({"course_id": course_id}, {"_id": 0}).sort("uploaded_at", -1).to_list(None)
+    counts = await review_counts(course_id)
+    return [{**doc, "questions": {"pending": 0, "approved": 0, **counts.get(doc["document_id"], {})}} for doc in documents]
 
 
 @router.post("/{course_id}/documents", status_code=status.HTTP_202_ACCEPTED)
@@ -49,10 +70,17 @@ async def upload_document(
     course_id: str,
     file: UploadFile = File(...),
     topic_id: str | None = Form(default=None, min_length=1, max_length=200),
-    scope: Literal["course", "topic"] = Form(default="topic"),
+    scope: Scope = Form(default="topic"),
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    """Queue a new PDF for the whole course or one topic."""
     course = await require_course_owner(course_id, authorization)
+    return await _ingest(course, file, scope, topic_id)
+
+
+async def _ingest(course: dict[str, Any], file: UploadFile, scope: Scope, topic_id: str | None) -> dict[str, Any]:
+    """Validate a PDF and its coverage, queue it in the RAG service and record it."""
+    course_id = course["_id"]
     if scope == "course":
         if topic_id is not None:
             raise HTTPException(status_code=422, detail="Course-wide documents cannot specify a topic")
@@ -102,6 +130,28 @@ async def upload_document(
     return document
 
 
+@router.post("/{course_id}/documents/{document_id}/replace", status_code=status.HTTP_202_ACCEPTED)
+async def replace_document(
+    course_id: str, document_id: str, file: UploadFile = File(...), authorization: str | None = Header(default=None)
+) -> dict[str, Any]:
+    """Queue a new PDF with the old one's coverage, then remove the old one and its questions."""
+    course, old = await require_document(course_id, document_id, authorization)
+    is_course_wide = old.get("scope") == "course"
+    new = await _ingest(course, file, "course" if is_course_wide else "topic", None if is_course_wide else old["topic_id"])
+    await _remove(course_id, document_id)
+    return new
+
+
+@router.delete("/{course_id}/documents/{document_id}")
+async def delete_document(
+    course_id: str, document_id: str, authorization: str | None = Header(default=None)
+) -> dict[str, str]:
+    """Remove a document and its questions."""
+    await require_document(course_id, document_id, authorization)
+    await _remove(course_id, document_id)
+    return {"document_id": document_id, "status": "deleted"}
+
+
 @router.get("/{course_id}/documents/{document_id}/status")
 async def document_status(
     course_id: str,
@@ -109,10 +159,7 @@ async def document_status(
     background_tasks: BackgroundTasks,
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    course = await require_course_owner(course_id, authorization)
-    document = await db.course_documents.find_one({"_id": document_id, "course_id": course_id})
-    if document is None:
-        raise HTTPException(status_code=404, detail="Document not found")
+    course, document = await require_document(course_id, document_id, authorization)
     result = await rag_request("GET", f"/academic/ingest/status/{quote(document_id, safe='')}")
     if result.get("document_id") != document_id or not isinstance(result.get("status"), str):
         raise HTTPException(status_code=502, detail="RAG service returned an invalid status response")
@@ -159,7 +206,9 @@ async def fill_question_bank(course_id: str, topics: list[str], document: dict[s
             failed.append(topic)
     if document is not None:
         outcome = {"status": "failed" if failed else "ready", "added": added, "skipped_topics": skipped, "failed_topics": failed}
-        await db.course_documents.update_one({"_id": document["_id"]}, {"$set": {"question_bank": outcome}})
+        saved = await db.course_documents.update_one({"_id": document["_id"]}, {"$set": {"question_bank": outcome}})
+        if saved.matched_count == 0:  # the document was deleted while its questions were being generated
+            await delete_document_questions(document["_id"])
 
 
 async def _claim_bank_fill(document_id: str) -> bool:
@@ -174,3 +223,10 @@ async def _claim_bank_fill(document_id: str) -> bool:
 def _covered_topics(course: dict[str, Any], topic_id: str) -> list[str]:
     """Return the topics a document's material applies to."""
     return list(course.get("topics", [])) if topic_id == COURSE_WIDE_TOPIC_ID else [topic_id]
+
+
+async def _remove(course_id: str, document_id: str) -> None:
+    """Delete a document's record, then its questions, and stop using its cached material."""
+    await db.course_documents.delete_one({"_id": document_id})
+    await delete_document_questions(document_id)
+    invalidate_course(course_id)

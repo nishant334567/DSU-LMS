@@ -1,10 +1,9 @@
 """Tests for saved quiz results and the student progress endpoint."""
 
 from app.adaptive_quiz.policy import mastery_level
-from app.adaptive_quiz.services import question_bank as bank
 from app.adaptive_quiz.services.result_service import save_result
 from app.mongodb import db
-from tests.conftest import COURSE_ID, STUDENT_ID, TOPIC, answer, make_question
+from tests.conftest import COURSE_ID, STUDENT_ID, TOPIC, add_approved, answer, make_question
 
 
 def test_mastery_levels_follow_difficulty_bands():
@@ -21,9 +20,8 @@ async def test_save_result_is_idempotent():
     assert len(docs) == 1 and docs[0]["correct_answers"] == 3
 
 
-async def test_completed_quiz_shows_in_progress(client, fake_llm):
-    await bank.add_questions([make_question(d, f"b-{d}-{i}") for d in ("easy", "medium", "hard") for i in range(3)],
-                             "ingestion")
+async def test_completed_quiz_shows_in_progress(client):
+    await add_approved(*[make_question(d, f"b-{d}-{i}") for d in ("easy", "medium", "hard") for i in range(3)])
     empty = (await client.get(f"/api/v1/students/{STUDENT_ID}/quiz-progress")).json()
     assert empty == [{"course_id": COURSE_ID, "course_name": "Intro AI", "topic": TOPIC, "mastery": None,
                       "level": None, "answers_count": 0, "attempts": 0, "latest_result": None}]

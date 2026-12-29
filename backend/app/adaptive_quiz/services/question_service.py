@@ -1,9 +1,8 @@
 """LLM generation of practice MCQs grounded in retrieved course material.
 
-One generator serves every caller: a batch per difficulty when a document is
-ingested, or a single question at one difficulty during a quiz. Each question
-cites the passage it came from, and callers pass the concepts already used so
-new questions test something different.
+Generates a batch per difficulty when a document is ingested or a course's bank
+is refilled. Each question cites the document chunk it came from, and callers
+pass the concepts already used so new questions test something different.
 """
 
 import json
