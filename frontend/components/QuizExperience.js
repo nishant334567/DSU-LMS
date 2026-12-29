@@ -8,6 +8,7 @@ import {
 } from "../lib/api";
 import { formatMastery } from "../lib/format";
 import { FormattedText } from "./FormattedText";
+import { TopicPicker } from "./TopicPicker";
 import { Card, SectionHeader } from "./ui";
 
 const MAXIMUM_QUESTIONS = 5;
@@ -16,7 +17,7 @@ function sessionStorageKey(studentId, courseId, topic) {
   return `lena:quiz-session:${encodeURIComponent(studentId)}:${encodeURIComponent(courseId)}:${encodeURIComponent(topic)}`;
 }
 
-export function QuizExperience({ studentId, token, courses, onComplete }) {
+export function QuizExperience({ studentId, token, courses, progress, onComplete }) {
   const [quiz, setQuiz] = useState(null);
   const [selectedOption, setSelectedOption] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -24,6 +25,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
   const [error, setError] = useState("");
   const [storageWarning, setStorageWarning] = useState("");
   const [savedSessions, setSavedSessions] = useState({});
+  const [pickerCourse, setPickerCourse] = useState(null);
 
   useEffect(() => {
     const sessions = {};
@@ -73,6 +75,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
         maximumQuestions: session.maximum_questions,
         correctAnswers: session.correct_answers,
       });
+      setPickerCourse(null);
       setSelectedOption(null);
       setFeedback(null);
     } catch (requestError) {
@@ -104,9 +107,14 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
         maximumQuestions: session.maximum_questions,
         correctAnswers: session.correct_answers,
       });
+      setPickerCourse(null);
       setSelectedOption(null);
       setFeedback(null);
     } catch (requestError) {
+      // Offer Start instead: a finished or missing session can never be resumed.
+      if (!(requestError instanceof TypeError)) {
+        setSavedSessions((current) => ({ ...current, [storageKey]: undefined }));
+      }
       setError(requestError instanceof TypeError
         ? "Can't reach the quiz service. Check that the backend is running."
         : requestError.message);
@@ -169,6 +177,16 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
     setFeedback(null);
   }
 
+  function openPicker(course) {
+    setError("");
+    setPickerCourse(course);
+  }
+
+  function pickTopic(topic) {
+    const isSaved = savedSessions[sessionStorageKey(studentId, pickerCourse._id, topic)];
+    return (isSaved ? resumeQuiz : startQuiz)(pickerCourse, topic);
+  }
+
   function exitQuiz() {
     setQuiz(null);
     setSelectedOption(null);
@@ -183,7 +201,7 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
         title="Practice by topic"
         description="Try a short quiz tailored to your progress."
       />
-      {error && <div className="notice error-notice" role="alert">{error}</div>}
+      {error && !pickerCourse && <div className="notice error-notice" role="alert">{error}</div>}
       {storageWarning && <div className="notice" role="status">{storageWarning}</div>}
 
       {!quiz ? (
@@ -197,35 +215,35 @@ export function QuizExperience({ studentId, token, courses, onComplete }) {
                   <p className="quiz-course-title">{course.name}</p>
                   <p className="item-meta">{course.code}</p>
                 </div>
-                <div className="quiz-topic-list">
-                  {(course.topics || []).map((topic) => (
-                    <div key={topic}>
-                      {savedSessions[sessionStorageKey(studentId, course._id, topic)] && (
-                        <button
-                          className="quiz-topic-button"
-                          disabled={loading}
-                          onClick={() => resumeQuiz(course, topic)}
-                          type="button"
-                        >
-                          {loading ? "Loading…" : `Resume ${topic} quiz`}
-                        </button>
-                      )}
-                      <button
-                        className="quiz-topic-button"
-                        disabled={loading}
-                        onClick={() => startQuiz(course, topic)}
-                        type="button"
-                      >
-                        {loading ? "Loading…" : `Start ${topic} quiz`}
-                      </button>
-                    </div>
-                  ))}
-                  {(!course.topics || course.topics.length === 0) && (
-                    <p className="item-meta">No topics available.</p>
-                  )}
-                </div>
+                {course.topics?.length > 0 ? (
+                  <button
+                    aria-haspopup="dialog"
+                    aria-label={`Take quiz for ${course.name}`}
+                    className="quiz-primary-button"
+                    onClick={() => openPicker(course)}
+                    type="button"
+                  >
+                    Take quiz
+                  </button>
+                ) : (
+                  <p className="item-meta">No topics available.</p>
+                )}
               </div>
             ))}
+            {pickerCourse && (
+              <TopicPicker
+                course={pickerCourse}
+                error={error}
+                isSaved={(topic) => Boolean(savedSessions[sessionStorageKey(studentId, pickerCourse._id, topic)])}
+                loading={loading}
+                onClose={() => {
+                  setPickerCourse(null);
+                  setError("");
+                }}
+                onPick={pickTopic}
+                progress={progress}
+              />
+            )}
           </div>
         )
       ) : (

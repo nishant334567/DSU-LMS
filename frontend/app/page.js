@@ -536,6 +536,7 @@ export default function DashboardPage() {
               studentId={dashboard.student._id}
               token={auth.token}
               courses={dashboard.enrolled_courses}
+              progress={quizProgress}
               onComplete={() => loadQuizProgress(dashboard.student._id, auth.token)}
             />
           </div>
