@@ -1,17 +1,18 @@
 "use client";
 
-// Faculty concept mastery heatmap: every student in the course against every
-// topic, coloured by mastery level and grouped by tier, with a callout for
-// the topic the class is struggling with most.
+// Faculty heatmap of every student's mastery of every topic in a course.
 
 import { useEffect, useState } from "react";
 import { fetchMasteryHeatmap } from "../lib/api";
 import { formatMastery, MASTERY_LEVELS } from "../lib/format";
-import { Card, SectionHeader } from "./ui";
+import { Card, EmptyState, ErrorNotice, SectionHeader } from "./ui";
 
 const TIERS = ["beginning", "developing", "proficient", null];
+
+/** Return the display name of a mastery level. */
 const levelLabel = (level) => MASTERY_LEVELS[level] || "Not started";
 
+/** The class mastery page of one course. */
 export function ClassMastery({ course, token, onBack }) {
   const [heatmap, setHeatmap] = useState(null);
   const [error, setError] = useState("");
@@ -34,15 +35,16 @@ export function ClassMastery({ course, token, onBack }) {
         title={`${course.code} · Concept mastery`}
         description="Each student's mastery per topic, updated after every quiz answer."
       />
-      {error && <div className="notice error-notice" role="alert">{error}</div>}
-      {!heatmap && !error && <p className="empty-state">Loading class mastery…</p>}
+      <ErrorNotice>{error}</ErrorNotice>
+      {!heatmap && !error && <EmptyState>Loading class mastery…</EmptyState>}
       {heatmap && (heatmap.students.length === 0
-        ? <p className="empty-state">No students in this course's department yet.</p>
+        ? <EmptyState>No students in this course's department yet.</EmptyState>
         : <Heatmap heatmap={heatmap} />)}
     </Card>
   );
 }
 
+/** The heatmap table with its legend and callout. */
 function Heatmap({ heatmap }) {
   const struggling = strugglingTopic(heatmap.topic_summary);
   return (
@@ -89,6 +91,7 @@ function Heatmap({ heatmap }) {
   );
 }
 
+/** The rows of students in one mastery tier. */
 function TierGroup({ tier, rows, columns }) {
   return (
     <>
@@ -107,12 +110,14 @@ function TierGroup({ tier, rows, columns }) {
   );
 }
 
+/** Return the topic with the largest share of students still getting started. */
 function strugglingTopic(summaries) {
   return summaries
     .filter((summary) => summary.beginning_share > 0)
     .sort((a, b) => b.beginning_share - a.beginning_share)[0];
 }
 
+/** Return a cell's tooltip. */
 function cellTitle(cell) {
   const latest = cell.latest_result;
   const score = latest ? `, last quiz ${latest.correct_answers}/${latest.total_questions}` : "";

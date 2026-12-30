@@ -1,13 +1,11 @@
 "use client";
 
-// Student-facing AI tutor chat, shown in the right panel. Students can ask
-// anything; answers come only from the material of their courses and list the
-// pages they used, or say plainly that the material does not cover it.
+// AI tutor chat for students, with answers from their course material and the pages used.
 
 import { useEffect, useRef, useState } from "react";
 import { askTutor } from "../lib/api";
 import { FormattedText } from "./FormattedText";
-import { EmptyState } from "./ui";
+import { EmptyState, ErrorNotice } from "./ui";
 
 const HISTORY_TURNS = 6;
 
@@ -19,7 +17,6 @@ export function AiTutor({ studentId, token }) {
   const [error, setError] = useState("");
   const thread = useRef(null);
 
-  // Keep the newest message in view.
   useEffect(() => {
     thread.current?.scrollTo({ top: thread.current.scrollHeight });
   }, [turns, loading, error]);
@@ -41,9 +38,7 @@ export function AiTutor({ studentId, token }) {
     } catch (requestError) {
       setTurns(turns);
       setQuestion(text);
-      setError(requestError instanceof TypeError
-        ? "Can't reach the tutor. Check that the backend is running."
-        : requestError.message);
+      setError(requestError.message);
     } finally {
       setLoading(false);
     }
@@ -60,7 +55,7 @@ export function AiTutor({ studentId, token }) {
         {turns.length === 0 && <EmptyState>Ask anything about your courses. Answers come only from your course material, with the pages they use.</EmptyState>}
         {turns.map((turn, index) => <TutorTurn key={index} turn={turn} />)}
         {loading && <p className="tutor-turn is-tutor"><span className="spinner" aria-hidden="true" />Thinking…</p>}
-        {error && <div className="notice error-notice" role="alert">{error}</div>}
+        <ErrorNotice>{error}</ErrorNotice>
       </div>
       <form className="tutor-form" onSubmit={ask}>
         <textarea

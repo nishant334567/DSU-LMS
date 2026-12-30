@@ -1,7 +1,6 @@
 "use client";
 
-// A course's documents: upload, replace and delete PDFs, follow their processing,
-// and open one to review the questions generated from it.
+// Faculty page for a course's documents and their processing status.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -12,7 +11,7 @@ import {
   uploadCourseDocument,
 } from "../lib/api";
 import { QuestionReview } from "./QuestionReview";
-import { Card, SectionHeader } from "./ui";
+import { Card, EmptyState, ErrorNotice, SectionHeader } from "./ui";
 
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "DISCARDED", "QUARANTINED"]);
 const MAX_PDF_SIZE = 15 * 1024 * 1024;
@@ -37,6 +36,7 @@ export function CourseDocuments({ course, token, onBack }) {
   const [notice, setNotice] = useState("");
   const fileInput = useRef(null);
 
+  /** Fetch the document list, unless the request was aborted. */
   const loadDocuments = useCallback(
     async (signal) => {
       const latest = await fetchCourseDocuments(token, course._id, signal);
@@ -46,7 +46,7 @@ export function CourseDocuments({ course, token, onBack }) {
   );
 
   useEffect(() => {
-    if (openDocument) return; // reload when faculty come back, so counts are current
+    if (openDocument) return;
     const controller = new AbortController();
     loadDocuments(controller.signal)
       .catch((err) => {
@@ -58,7 +58,6 @@ export function CourseDocuments({ course, token, onBack }) {
     return () => controller.abort();
   }, [loadDocuments, openDocument]);
 
-  // Poll while any document is being processed or having its questions generated.
   useEffect(() => {
     if (openDocument || !documents.some(isInProgress)) return;
     const controller = new AbortController();
@@ -75,7 +74,7 @@ export function CourseDocuments({ course, token, onBack }) {
       } catch {
         if (controller.signal.aborted) return;
         setStatusError(STATUS_ERROR);
-        setDocuments((current) => [...current]); // schedules the next poll
+        setDocuments((current) => [...current]);
       }
     }, 5000);
     return () => {
@@ -100,6 +99,7 @@ export function CourseDocuments({ course, token, onBack }) {
     }
   }
 
+  /** Upload the chosen PDFs one by one, then refresh the list. */
   async function handleUpload(event) {
     event.preventDefault();
     setError("");
@@ -143,7 +143,7 @@ export function CourseDocuments({ course, token, onBack }) {
         title={`${course.code} · ${course.name}`}
         description="Upload selectable-text PDFs for the entire course or a specific topic. Up to 15 MB per file."
       />
-      {error && <div className="notice error-notice" role="alert">{error}</div>}
+      <ErrorNotice>{error}</ErrorNotice>
       {notice && <div className="notice" role="status">{notice}</div>}
       <form className="profile-form" onSubmit={handleUpload}>
         <div className="profile-fields">
@@ -172,7 +172,7 @@ export function CourseDocuments({ course, token, onBack }) {
       <div className="document-list">
         <h3>Uploaded documents</h3>
         {statusError && <p className="document-error" role="alert">{statusError}</p>}
-        {loading ? <p className="empty-state">Loading documents…</p> : documents.length === 0 ? <p className="empty-state">No documents uploaded yet.</p> : (
+        {loading ? <EmptyState>Loading documents…</EmptyState> : documents.length === 0 ? <EmptyState>No documents uploaded yet.</EmptyState> : (
           <div className="quiz-course-list">
             {documents.map((doc) => (
               <DocumentRow
@@ -195,6 +195,7 @@ export function CourseDocuments({ course, token, onBack }) {
 function DocumentRow({ doc, busy, onOpen, onReplace, onDelete }) {
   const { status: questionStatus, failed_topics: failedTopics } = doc.question_bank || {};
 
+  /** Pass on the chosen file, and clear the input so the same file can be chosen again. */
   function chooseReplacement(event) {
     const [file] = event.target.files;
     event.target.value = "";

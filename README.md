@@ -1,23 +1,19 @@
 # LENA
 
-LENA (Learning Experience & Nurturing Agent) is a planned AI-powered learning
-assistant. Its Learning, Quiz, and Recommendation agents will eventually be
-coordinated with LangGraph.
-
-The prototype includes a student dashboard and a FastAPI backend. MongoDB is
-wired in `backend/app/mongodb.py`; agents and LLM integration have not been
-implemented.
+LENA (Learning Experience & Nurturing Agent) is an AI-powered learning
+assistant: adaptive topic quizzes, a grounded AI tutor, and tools for faculty to
+upload course material and review the questions generated from it.
 
 ## Structure
 
-- `frontend/`: Next.js student dashboard.
-- `backend/app/`: FastAPI entry point and directories for future API, agents,
-  orchestration, tools, database, schemas, and core code.
-- `backend/requirements.txt`: initial Python dependencies.
-- `data/seed/`: fictional JSON seed data; `docs/` is reserved for documentation.
-- `.env.example`: configuration template. Copy it to `.env`; `backend/app/mongodb.py` loads `MONGODB_URI` and `DB_NAME` from it.
-
-Empty directories exist locally but are not tracked by Git until files are added.
+- `frontend/`: Next.js app. `app/page.js` holds sign-in and navigation,
+  `components/` the views, and `lib/` the API client and helpers.
+- `backend/app/`: FastAPI backend.
+  - `api/`: HTTP endpoints; `api/schemas/` holds quiz and tutor request models.
+  - `adaptive_quiz/`: the LangGraph quiz, with its nodes and services.
+  - `tutor/`, `llm/`, `rag.py`: the AI tutor, the chat model and the RAG client.
+  - `schemas/`: question models. `mongodb.py`: the database connection.
+- `.env.example`: configuration template. Copy it to `.env`.
 
 ## Run the backend
 
@@ -33,8 +29,6 @@ uvicorn app.main:app --reload
 
 Visit `http://127.0.0.1:8000/` or `http://127.0.0.1:8000/health`.
 
-The dashboard API reads the synthetic JSON files from `data/seed/`.
-
 ## Run the dashboard
 
 With the backend running, from `frontend/`:
@@ -44,7 +38,8 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` and enter a student ID from the seed data.
+Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `frontend/.env.local`, then open
+`http://localhost:3000` and sign in with Google.
 Requests are proxied to `http://127.0.0.1:8000`; set `BACKEND_URL` before
 starting Next.js if the backend runs elsewhere. The proxy timeout is three
 minutes. Performance combines published marks by total marks. The Topic mastery card shows each quiz topic's BKT
@@ -124,29 +119,3 @@ Students only get questions that faculty approved:
 
 Retrieved material is cached per topic for 10 minutes and refreshed when
 material is ingested, replaced or deleted.
-
-## Run the tests
-
-The backend tests use a real MongoDB in a throwaway `DSU-LMS-test` database
-and a fake LLM, so no API key or RAG service is needed:
-
-```sh
-docker run -d --name lena-mongo -p 27017:27017 mongo:7   # if MongoDB isn't running
-python -m pip install -r backend/requirements-dev.txt
-cd backend
-python -m pytest
-```
-
-## Seed document schemas
-
-`backend/app/schemas/` contains Pydantic models for the ten seed collections.
-They validate seed document shapes and values; they are not yet API request or
-response models and do not connect to MongoDB. Existing `_id` strings map to the
-Python attribute `id`; serialize with `model_dump(by_alias=True)` to use `_id`.
-Assessment results use `result_id` instead and do not invent an `_id` field.
-
-Dates and timestamps are parsed into Python `date` and `datetime` objects. For
-JSON-compatible seed documents, use `model_dump(mode="json", by_alias=True,
-exclude_unset=True)`. MongoDB integration must explicitly choose a storage
-representation for date-only values and handle MongoDB-generated IDs for
-assessment results; neither is configured here.

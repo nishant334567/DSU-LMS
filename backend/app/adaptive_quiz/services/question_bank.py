@@ -1,10 +1,4 @@
-"""Question bank: storage, faculty review and per-student serving.
-
-Every question generated from a document is stored here with its document and
-chunk IDs and starts as pending. Quizzes serve only approved questions, pulled
-per topic across all documents. Serving a question records it as seen for that
-student under a unique index, so no student gets the same question twice.
-"""
+"""Question bank: storage, faculty review and serving each approved question once per student."""
 
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -14,14 +8,13 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.adaptive_quiz.policy import DIFFICULTIES
-from app.adaptive_quiz.services.question_service import QuestionGenerationService
+from app.adaptive_quiz.services.question_service import generate_questions
 from app.mongodb import db
 from app.schemas.practice import BankQuestion, Difficulty, GeneratedQuestion, ReviewStatus
 
 TARGET_PER_DIFFICULTY = 4
 _bank = db.question_bank
 _seen = db.student_seen_questions
-_usable = {"review_status": {"$ne": "rejected"}}
 
 
 async def ensure_indexes() -> None:
@@ -108,16 +101,13 @@ async def delete_document_questions(document_id: str) -> None:
 
 
 async def top_up(course_id: str, topic: str, document: dict[str, Any] | None = None) -> int:
-    """Generate questions until each difficulty has enough usable ones; return how many were added.
-
-    With a document, count and generate only questions based on that document.
-    """
+    """Generate a topic's missing questions, optionally for one document only; return how many were added."""
     have = await counts_by_difficulty(course_id, topic, document and document["_id"])
     missing = {difficulty: max(0, TARGET_PER_DIFFICULTY - have[difficulty]) for difficulty in DIFFICULTIES}
     if not any(missing.values()):
         return 0
     covered = await _bank.distinct("subtopic", {"course_id": course_id, "topic": topic})
-    questions = await QuestionGenerationService().generate(course_id, topic, missing, covered, document)
+    questions = await generate_questions(course_id, topic, missing, covered, document)
     return len(await add_questions(questions))
 
 
@@ -125,7 +115,7 @@ async def counts_by_difficulty(course_id: str, topic: str, document_id: str | No
     """Count usable bank questions per difficulty for a topic, optionally from one document only."""
     source = {"source_resource_id": document_id} if document_id else {}
     rows = await _bank.aggregate([
-        {"$match": {"course_id": course_id, "topic": topic, **source, **_usable}},
+        {"$match": {"course_id": course_id, "topic": topic, "review_status": {"$ne": "rejected"}, **source}},
         {"$group": {"_id": "$difficulty", "count": {"$sum": 1}}},
     ])
     counts = {row["_id"]: row["count"] async for row in rows}

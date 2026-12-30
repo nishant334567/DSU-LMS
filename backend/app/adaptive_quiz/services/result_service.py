@@ -1,10 +1,4 @@
-"""Saved quiz results and per-student topic progress.
-
-A finished session is stored once in quiz_results with the session ID as its
-key, so a retried completion never creates a duplicate. Progress combines each
-topic's stored BKT mastery with the latest result and attempt count, for one
-student across courses or for a whole class in one course.
-"""
+"""Saved quiz results, and topic progress combining them with mastery for a student or class."""
 
 from datetime import datetime, timezone
 from typing import Any

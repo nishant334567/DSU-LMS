@@ -1,3 +1,5 @@
+// Root layout: page metadata and global styles.
+
 import "./globals.css";
 
 export const metadata = {
@@ -5,6 +7,7 @@ export const metadata = {
   description: "Your learning dashboard",
 };
 
+/** Wrap every page in the HTML document. */
 export default function RootLayout({ children }) {
   return (
     <html lang="en">

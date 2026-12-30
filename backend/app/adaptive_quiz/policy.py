@@ -1,9 +1,4 @@
-"""Mastery bands for the adaptive quiz.
-
-Maps a mastery probability to a question difficulty and to a level shown on
-dashboards, both from the same bands, and defines which difficulty to try next
-when the preferred one has no question available.
-"""
+"""Mastery bands that set question difficulty, its fallbacks and the dashboard level."""
 
 from typing import Literal
 

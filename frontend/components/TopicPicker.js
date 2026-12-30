@@ -1,7 +1,10 @@
 "use client";
 
+// Dialog for choosing a quiz topic.
+
 import { useEffect, useId, useRef, useState } from "react";
 import { formatMastery } from "../lib/format";
+import { ErrorNotice } from "./ui";
 
 /** Modal list of a course's topics; picking one starts its quiz, or resumes the one in progress. */
 export function TopicPicker({ course, progress, isSaved, loading, error, onPick, onClose }) {
@@ -19,6 +22,7 @@ export function TopicPicker({ course, progress, isSaved, loading, error, onPick,
     onClose();
   }
 
+  /** Remember the picked topic, to mark it as loading, and open its quiz. */
   function pick(topic) {
     setPickedTopic(topic);
     onPick(topic);
@@ -40,7 +44,7 @@ export function TopicPicker({ course, progress, isSaved, loading, error, onPick,
           </div>
           <button aria-label="Close" className="side-panel-toggle" onClick={close} type="button">×</button>
         </div>
-        {error && <div className="notice error-notice" role="alert">{error}</div>}
+        <ErrorNotice>{error}</ErrorNotice>
         <ul className="topic-picker-list">
           {course.topics.map((topic) => {
             const action = isSaved(topic) ? "Resume" : "Start";

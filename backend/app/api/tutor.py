@@ -1,8 +1,4 @@
-"""AI tutor API: grounded answers to a student's questions about their courses.
-
-Checks the student's session and searches only the courses they can access, so
-the RAG key and other courses' material never reach the browser.
-"""
+"""AI tutor API: answers a student's questions from the courses they can access."""
 
 from fastapi import APIRouter, Header
 

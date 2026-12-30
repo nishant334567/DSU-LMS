@@ -1,8 +1,4 @@
-"""Faculty question review API.
-
-Lists the questions generated from a course document and lets the course owner
-edit, approve or reject each one, or approve all pending ones at once.
-"""
+"""Faculty question review API: list, edit, approve and reject a document's questions."""
 
 from typing import Annotated, Any
 
@@ -10,15 +6,16 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import Field, StringConstraints
 
 from app.adaptive_quiz.services.question_bank import approve_pending, document_questions, update_question
-from app.api.documents import require_course_owner, require_document
-from app.schemas.base import SeedModel
+from app.api.courses import require_course_owner
+from app.api.documents import require_document
+from app.schemas.base import StrictModel
 from app.schemas.practice import BankQuestion, Difficulty, ReviewStatus
 
 router = APIRouter(prefix="/api/v1/courses", tags=["question review"])
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
-class QuestionUpdate(SeedModel):
+class QuestionUpdate(StrictModel):
     """The fields faculty can change; omitted ones stay as they are."""
 
     question_text: Text | None = None

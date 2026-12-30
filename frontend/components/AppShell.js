@@ -1,7 +1,6 @@
 "use client";
 
-// Shared layout for the whole app: header on top, then a collapsible navigation
-// panel, the page content, and a collapsible AI tutor panel.
+// Shared layout: header, navigation panel, page content and AI tutor panel.
 
 import { useId, useState } from "react";
 

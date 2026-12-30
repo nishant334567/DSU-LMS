@@ -1,12 +1,4 @@
-"""Course material retrieval from the RAG service.
-
-Fetches chunks by scope (a course and the topic its material was uploaded
-under), checks that they belong to that scope, and splits them into short
-passages for prompts. Question generation uses one document, or one topic plus
-course-wide material, cached per topic for a few minutes; the tutor searches
-every scope a student's courses have material in. The RAG service keeps chunks
-of documents deleted in the LMS, so those are dropped here.
-"""
+"""Course material search in the RAG service, split into short passages for prompts."""
 
 import asyncio
 import time
@@ -17,17 +9,16 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from app.api.courses import COURSE_WIDE_TOPIC_ID
 from app.mongodb import db
-from app.rag import rag_request
+from app.rag import COURSE_WIDE_TOPIC_ID, rag_request
 
 MAX_MATERIAL_CHARS = 6000
 PASSAGE_SIZE = 500
 RAG_TOP_K = 4
-RAG_MAX_TOP_K = 20  # limit of the RAG service
+RAG_MAX_TOP_K = 20
 CACHE_TTL_SECONDS = 10 * 60
 
-Scope = tuple[str, str]  # (course ID, topic ID the material was uploaded under)
+Scope = tuple[str, str]
 
 
 class Chunk(BaseModel):
@@ -69,7 +60,7 @@ async def search_courses(course_ids: Sequence[str], query: str) -> list[Chunk]:
 
 
 async def _search(scopes: Sequence[Scope], query: str, top_k: int = RAG_TOP_K) -> list[list[Chunk]]:
-    """Return each scope's matching chunks from current documents, rejecting any from outside the scope."""
+    """Return the chunks matching each (course ID, topic ID) scope, without those of deleted documents."""
     responses = await asyncio.gather(*(
         rag_request("POST", "/retrieve", json={
             "query": query, "course_id": course_id, "topic_id": topic_id, "top_k": top_k,
@@ -115,11 +106,7 @@ async def topic_passages(course_id: str, topic: str) -> list[Passage]:
 
 
 async def document_passages(document: dict[str, Any], topic: str) -> list[Passage]:
-    """Return passages about a topic from one uploaded document only.
-
-    The RAG service can't filter by document, so this keeps the document's
-    chunks from the largest result it allows.
-    """
+    """Return one document's passages on a topic, kept from the largest result the RAG service allows."""
     [chunks] = await _search([(document["course_id"], document["topic_id"])], topic, RAG_MAX_TOP_K)
     return to_passages(_fit([chunk for chunk in chunks if chunk.doc_id == document["_id"]], MAX_MATERIAL_CHARS))
 
@@ -131,6 +118,7 @@ def invalidate_course(course_id: str) -> None:
 
 
 def _is_usable(entry: tuple[float, asyncio.Task[list[Passage]]] | None) -> bool:
+    """Whether a cache entry is current and its retrieval is running or succeeded."""
     if entry is None or entry[0] < time.monotonic():
         return False
     task = entry[1]
@@ -138,10 +126,12 @@ def _is_usable(entry: tuple[float, asyncio.Task[list[Passage]]] | None) -> bool:
 
 
 async def _load_passages(course_id: str, topic: str) -> list[Passage]:
+    """Retrieve a topic's passages, using the topic name as the query."""
     return to_passages(await retrieve_chunks(course_id, topic, topic))
 
 
 def _parse_chunks(response: dict) -> list[Chunk]:
+    """Return the chunks in a RAG response, or raise 502 if they are malformed."""
     raw_chunks = response.get("chunks")
     if not isinstance(raw_chunks, list):
         raise HTTPException(status_code=502, detail="RAG service returned invalid chunks")

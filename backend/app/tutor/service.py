@@ -1,10 +1,4 @@
-"""Grounded tutor answers.
-
-Searches all material in the student's courses for the passages most relevant
-to a question, asks the LLM to answer only from them, and returns the answer
-with the passages it cites. When no material exists, or the material does not
-support an answer, it returns a fixed reply saying so instead of guessing.
-"""
+"""Tutor answers grounded in course material, or a fixed reply when the material has none."""
 
 import json
 from collections.abc import Sequence
@@ -20,7 +14,7 @@ from app.tutor.prompts import HUMAN_PROMPT, SYSTEM_PROMPT
 NO_MATERIAL = "I couldn't find anything about this in your uploaded course material. Please ask your faculty."
 NOT_SUPPORTED = "The course material doesn't cover this clearly enough for me to answer. Please ask your faculty."
 MAX_HISTORY_TURNS = 6
-MAX_QUERY_CHARS = 4000  # limit of the RAG service
+MAX_QUERY_CHARS = 4000
 
 
 class _TutorDraft(BaseModel):

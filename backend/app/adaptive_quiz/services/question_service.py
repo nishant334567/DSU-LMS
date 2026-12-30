@@ -1,9 +1,4 @@
-"""LLM generation of practice MCQs grounded in retrieved course material.
-
-Generates a batch per difficulty when a document is ingested or a course's bank
-is refilled. Each question cites the document chunk it came from, and callers
-pass the concepts already used so new questions test something different.
-"""
+"""LLM generation of multiple-choice questions grounded in course material."""
 
 import json
 import uuid
@@ -28,6 +23,7 @@ class NoMaterialError(HTTPException):
     """The uploaded material has nothing to base questions about a topic on."""
 
     def __init__(self) -> None:
+        """Set the 409 status and message."""
         super().__init__(status_code=409, detail="The uploaded material doesn't cover this topic yet")
 
 
@@ -49,45 +45,37 @@ class _QuestionBatch(BaseModel):
     questions: list[_QuestionDraft] = Field(description="Empty if the material does not teach the topic")
 
 
-class QuestionGenerationService:
-    """Generate source-grounded MCQs for a course topic."""
+async def generate_questions(
+    course_id: str,
+    topic: str,
+    counts: Mapping[Difficulty, int],
+    covered_concepts: Sequence[str] = (),
+    document: dict[str, Any] | None = None,
+) -> list[GeneratedQuestion]:
+    """Return up to the requested new questions per difficulty, from one document or all the topic's material."""
+    wanted = {difficulty: n for difficulty, n in counts.items() if n > 0}
+    if not wanted:
+        raise ValueError("Request at least one question")
+    course = await db.courses.find_one({"_id": course_id})
+    if course is None:
+        raise ValueError(f"Unknown course_id: {course_id}")
+    if topic not in course["topics"]:
+        raise ValueError(f"Topic {topic!r} is not part of course {course_id}")
 
-    async def generate(
-        self,
-        course_id: str,
-        topic: str,
-        counts: Mapping[Difficulty, int],
-        covered_concepts: Sequence[str] = (),
-        document: dict[str, Any] | None = None,
-    ) -> list[GeneratedQuestion]:
-        """Return up to `counts[d]` new questions per difficulty, avoiding covered concepts.
+    passages = await (document_passages(document, topic) if document else topic_passages(course_id, topic))
+    if not passages:
+        raise NoMaterialError
 
-        Uses all the topic's material, or only `document` if one is given.
-        """
-        wanted = {difficulty: n for difficulty, n in counts.items() if n > 0}
-        if not wanted:
-            raise ValueError("Request at least one question")
-        course = await db.courses.find_one({"_id": course_id})
-        if course is None:
-            raise ValueError(f"Unknown course_id: {course_id}")
-        if topic not in course["topics"]:
-            raise ValueError(f"Topic {topic!r} is not part of course {course_id}")
-
-        passages = await (document_passages(document, topic) if document else topic_passages(course_id, topic))
-        if not passages:
-            raise NoMaterialError
-
-        llm = get_chat_model().with_structured_output(_QuestionBatch)
-        batch: _QuestionBatch = await llm.ainvoke(_messages(course, topic, passages, wanted, covered_concepts))
-        if not batch.questions:
-            raise NoMaterialError
-        questions = _to_questions(batch.questions, passages, wanted, course_id, topic)
-        if not questions:
-            raise HTTPException(
-                status_code=502,
-                detail="Generated questions did not match the request or cite valid source passages",
-            )
-        return questions
+    llm = get_chat_model().with_structured_output(_QuestionBatch)
+    batch: _QuestionBatch = await llm.ainvoke(_messages(course, topic, passages, wanted, covered_concepts))
+    if not batch.questions:
+        raise NoMaterialError
+    questions = _to_questions(batch.questions, passages, wanted, course_id, topic)
+    if not questions:
+        raise HTTPException(
+            status_code=502, detail="Generated questions did not match the request or cite valid source passages"
+        )
+    return questions
 
 
 def _messages(

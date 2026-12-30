@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.adaptive_quiz.state import AdaptiveQuizState
+from app.adaptive_quiz.state import AdaptiveQuizState, error_state
 
 
 async def evaluate_answer(state: AdaptiveQuizState) -> dict[str, Any]:
@@ -10,10 +10,5 @@ async def evaluate_answer(state: AdaptiveQuizState) -> dict[str, Any]:
     question = state.get("current_question") or {}
     correct_option = question.get("correct_option")
     if correct_option is None or "student_answer" not in state:
-        return {
-            "session_status": "error",
-            "next_action": "error",
-            "error": "Cannot evaluate an answer without a question and response",
-        }
-    is_correct = state["student_answer"] == correct_option
-    return {"is_correct": is_correct, "explanation": question.get("explanation", "")}
+        return error_state("Cannot evaluate an answer without a question and response")
+    return {"is_correct": state["student_answer"] == correct_option, "explanation": question.get("explanation", "")}

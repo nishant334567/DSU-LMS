@@ -11,9 +11,6 @@ class AdaptiveQuizState(TypedDict):
     course_id: str
     topic_id: str
     maximum_questions: int
-    course_name: NotRequired[str]
-    topic_name: NotRequired[str]
-    student_metadata: NotRequired[dict[str, Any]]
     initial_mastery: NotRequired[float]
     mastery_probability: NotRequired[float]
     bkt_parameters: NotRequired[dict[str, float]]
@@ -28,5 +25,8 @@ class AdaptiveQuizState(TypedDict):
     session_status: NotRequired[Literal["in_progress", "completed", "error"]]
     next_action: NotRequired[Literal["continue", "complete", "error"]]
     error: NotRequired[str]
-    question_is_valid: NotRequired[bool]
-    question_validation_attempts: NotRequired[int]
+
+
+def error_state(message: str) -> dict[str, Any]:
+    """Return the state update that ends a session with an error."""
+    return {"session_status": "error", "next_action": "error", "error": message}

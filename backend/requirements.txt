@@ -7,7 +7,6 @@ langgraph
 langgraph-checkpoint-mongodb
 langchain
 langchain-openai
-pypdf
 google-auth
 httpx
 python-multipart

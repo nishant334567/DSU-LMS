@@ -1,33 +1,20 @@
-import { formatDate, formatEvent, formatMastery, formatPercentage, MASTERY_LEVELS, overallPerformance } from "../lib/format";
-import { Badge, Card, EmptyState, SectionHeader, Stat } from "./ui";
+// The sections of the student dashboard.
 
+import { formatDate, formatEvent, formatMastery, formatPercentage, MASTERY_LEVELS, overallPerformance } from "../lib/format";
+import { Badge, Banner, Card, EmptyState, ProfileDetails, SectionHeader, Stat } from "./ui";
+
+/** Greet the student with their profile details. */
 export function Welcome({ student }) {
   const firstName = student.name?.trim().split(/\s+/)[0] || "student";
   return (
-    <section className="welcome">
-      <div>
-        <p className="eyebrow welcome-eyebrow">YOUR LEARNING SPACE</p>
-        <h1>Welcome back, {firstName}<span className="welcome-dot">.</span></h1>
-        <p>A little progress every day adds up. Here&apos;s where your learning stands.</p>
-        <div className="profile-details">
-          <span>{student.program}</span>
-          <span className="profile-divider" aria-hidden="true" />
-          <span>Semester {student.semester}</span>
-          <span className="profile-divider" aria-hidden="true" />
-          <span>{student.department}</span>
-        </div>
-      </div>
-      <div className="welcome-art" aria-hidden="true">
-        <div className="art-orbit orbit-one" />
-        <div className="art-orbit orbit-two" />
-        <div className="art-center">✳</div>
-        <span className="art-sparkle sparkle-one">✦</span>
-        <span className="art-sparkle sparkle-two">✦</span>
-      </div>
-    </section>
+    <Banner eyebrow="YOUR LEARNING SPACE" title={`Welcome back, ${firstName}`} sparkles>
+      <p>A little progress every day adds up. Here&apos;s where your learning stands.</p>
+      <ProfileDetails items={[student.program, `Semester ${student.semester}`, student.department]} />
+    </Banner>
   );
 }
 
+/** Attendance, course count and overall performance. */
 export function Overview({ attendance, courses, performance }) {
   return (
     <section className="overview" aria-label="Overview statistics">
@@ -38,6 +25,7 @@ export function Overview({ attendance, courses, performance }) {
   );
 }
 
+/** Published marks per course. */
 export function CoursePerformance({ courses }) {
   return (
     <Card className="performance-card">
@@ -66,6 +54,7 @@ export function CoursePerformance({ courses }) {
   );
 }
 
+/** Assessments still ahead. */
 export function UpcomingAssessments({ assessments }) {
   return (
     <Card>
@@ -88,6 +77,7 @@ export function UpcomingAssessments({ assessments }) {
   );
 }
 
+/** Mastery of every topic the student has started. */
 export function TopicMastery({ progress }) {
   const started = progress.filter((row) => row.mastery != null);
   return (
@@ -102,6 +92,7 @@ export function TopicMastery({ progress }) {
   );
 }
 
+/** One topic's mastery and last quiz. */
 function TopicMasteryRow({ row }) {
   const latest = row.latest_result;
   const percent = Math.round(row.mastery * 100);
@@ -127,6 +118,7 @@ function TopicMasteryRow({ row }) {
   );
 }
 
+/** The latest learning events. */
 export function RecentActivity({ events }) {
   return (
     <Card>

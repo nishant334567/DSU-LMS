@@ -1,8 +1,4 @@
-"""Course access by department, used until real enrollment exists.
-
-A student can use a course's quizzes and tutor when their department matches
-the course's department, compared without regard to case.
-"""
+"""Course access by matching department, used until real enrollment exists."""
 
 import re
 from typing import Any

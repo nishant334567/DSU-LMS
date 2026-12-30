@@ -1,14 +1,10 @@
-"""Question-selection node for the adaptive quiz workflow.
-
-Serves an approved, unseen bank question at the target difficulty, or at the
-nearest other difficulty when that one has run out.
-"""
+"""Question-selection node: serves an approved, unseen question near the target difficulty."""
 
 from typing import Any
 
 from app.adaptive_quiz.policy import FALLBACK_ORDER
 from app.adaptive_quiz.services.question_bank import serve_unseen, to_state
-from app.adaptive_quiz.state import AdaptiveQuizState
+from app.adaptive_quiz.state import AdaptiveQuizState, error_state
 
 
 async def generate_question(state: AdaptiveQuizState) -> dict[str, Any]:
@@ -21,8 +17,4 @@ async def generate_question(state: AdaptiveQuizState) -> dict[str, Any]:
             return {"question_id": question.id, "current_question": to_state(question)}
     if state.get("question_count", 0) > 0:
         return {"session_status": "completed", "next_action": "complete"}
-    return {
-        "session_status": "error",
-        "next_action": "error",
-        "error": "No approved questions are available for this topic yet",
-    }
+    return error_state("No approved questions are available for this topic yet")

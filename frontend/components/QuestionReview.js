@@ -1,14 +1,15 @@
 "use client";
 
-// Faculty review of the questions generated from one document: edit, approve or
-// reject each one, or approve all pending ones. Students only get approved ones.
+// Faculty review of the questions generated from one document.
 
 import { useEffect, useState } from "react";
 import { approveAllQuestions, fetchDocumentQuestions, updateQuestion } from "../lib/api";
 import { FormattedText } from "./FormattedText";
-import { Badge, Card, EmptyState, SectionHeader } from "./ui";
+import { Badge, Card, EmptyState, ErrorNotice, SectionHeader } from "./ui";
 
 const DIFFICULTIES = ["easy", "medium", "hard"];
+
+/** Return an option's letter. */
 const optionLetter = (index) => String.fromCharCode(65 + index);
 
 /** The document's question list, with approve all. */
@@ -43,8 +44,10 @@ export function QuestionReview({ course, document, token, onBack }) {
     }
   }
 
+  /** Approve every pending question. */
   const approveAll = () => run(async () => setQuestions(await approveAllQuestions(token, course._id, document.document_id)));
 
+  /** Save changes to one question and show the result. */
   const saveQuestion = (questionId, changes) => run(async () => {
     const saved = await updateQuestion(token, course._id, questionId, changes);
     setQuestions((current) => current.map((question) => (question._id === questionId ? saved : question)));
@@ -59,7 +62,7 @@ export function QuestionReview({ course, document, token, onBack }) {
         description="Students only see questions you approve."
         aside={<button className="quiz-primary-button" disabled={busy || pending === 0} onClick={approveAll} type="button">Approve all pending ({pending})</button>}
       />
-      {error && <div className="notice error-notice" role="alert">{error}</div>}
+      <ErrorNotice>{error}</ErrorNotice>
       {!questions && !error && <EmptyState>Loading questions…</EmptyState>}
       {questions?.length === 0 && <EmptyState>No questions have been generated from this document yet.</EmptyState>}
       {questions?.map((question) => (
@@ -124,8 +127,10 @@ function QuestionForm({ question, busy, onCancel, onSave }) {
     difficulty: question.difficulty,
     explanation: question.explanation,
   });
+  /** Update some of the draft's fields. */
   const change = (fields) => setDraft((current) => ({ ...current, ...fields }));
 
+  /** Save the draft. */
   function handleSubmit(event) {
     event.preventDefault();
     onSave(draft);

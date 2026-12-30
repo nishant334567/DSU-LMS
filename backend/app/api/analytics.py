@@ -1,9 +1,4 @@
-"""Faculty class analytics: the concept mastery heatmap for a course.
-
-Shows every student in the course against every topic, coloured by BKT
-mastery level and grouped by tier, plus a per-topic summary of how much of the
-class is still getting started (product guide, section 3.2).
-"""
+"""Faculty class analytics: a course's heatmap of student mastery per topic."""
 
 from statistics import mean
 from typing import Any
@@ -13,7 +8,7 @@ from fastapi import APIRouter, Header
 from app.access import department_filter
 from app.adaptive_quiz.policy import MasteryLevel, mastery_level
 from app.adaptive_quiz.services.result_service import class_progress
-from app.api.documents import require_course_owner
+from app.api.courses import require_course_owner
 from app.mongodb import db
 
 router = APIRouter(prefix="/api/v1/courses", tags=["class analytics"])

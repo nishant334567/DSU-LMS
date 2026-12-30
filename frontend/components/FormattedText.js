@@ -1,5 +1,6 @@
-// Renders model text with fenced ``` code blocks shown as preformatted code.
+// Rendering of model-written text.
 
+/** Show text with its fenced code blocks as preformatted code. */
 export function FormattedText({ text }) {
   if (!text) return null;
   const parts = String(text).split(/(```(?:\w+)?\n?[\s\S]*?```)/g);
