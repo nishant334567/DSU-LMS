@@ -12,7 +12,8 @@ RAG_DIR=$(cd "${1:?Usage: deploy/cloudrun.sh <path-to-RAG-repo>}" && pwd)
 LENA_DIR=$(cd "$(dirname "$0")/.." && pwd)
 SA="lena-run@$PROJECT.iam.gserviceaccount.com"
 QUEUE="projects/$PROJECT/locations/$REGION/queues/rag-ingestion"
-VERTEX_ENV="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global"
+# Chat models are served from "global"; embedding models only from regions such as us-central1.
+VERTEX_ENV="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=$PROJECT"
 
 # Enable the APIs, create the runtime service account and the ingestion queue.
 setup_project() {
@@ -59,8 +60,8 @@ check_model() {
 # RAG API: Gemini embeddings, Cloud Tasks ingestion that calls back into the service itself.
 deploy_rag() {
   gcloud run deploy rag --source "$RAG_DIR/backend-fastapi" --region "$REGION" --quiet \
-    --service-account "$SA" --allow-unauthenticated --memory 1Gi --timeout 1800 \
-    --set-env-vars "EMBEDDING_PROVIDER=gemini,CLOUD_TASKS_QUEUE=$QUEUE,$VERTEX_ENV" \
+    --service-account "$SA" --allow-unauthenticated --memory 2Gi --timeout 1800 \
+    --set-env-vars "EMBEDDING_PROVIDER=gemini,CLOUD_TASKS_QUEUE=$QUEUE,$VERTEX_ENV,GOOGLE_CLOUD_LOCATION=us-central1" \
     --set-secrets "MONGODB_URI=rag-mongodb-uri:latest,PINECONE_API_KEY=pinecone-api-key:latest,LMS_INGEST_API_KEY=lms-ingest-api-key:latest"
   RAG_URL=$(gcloud run services describe rag --region "$REGION" --format 'value(status.url)')
   gcloud run services update rag --region "$REGION" --update-env-vars "SERVICE_URL=$RAG_URL" --quiet
@@ -70,7 +71,7 @@ deploy_rag() {
 deploy_lena() {
   gcloud run deploy lena-backend --source "$LENA_DIR/backend" --region "$REGION" --quiet \
     --service-account "$SA" --allow-unauthenticated --memory 1Gi --timeout 300 \
-    --set-env-vars "LLM_PROVIDER=google_genai,LLM_MODEL=$LLM_MODEL,$VERTEX_ENV,DB_NAME=DSU-LMS,RAG_BASE_URL=$RAG_URL,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
+    --set-env-vars "LLM_PROVIDER=google_genai,LLM_MODEL=$LLM_MODEL,$VERTEX_ENV,GOOGLE_CLOUD_LOCATION=global,DB_NAME=DSU-LMS,RAG_BASE_URL=$RAG_URL,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
     --set-secrets "MONGODB_URI=lena-mongodb-uri:latest,LMS_INGEST_API_KEY=lms-ingest-api-key:latest,AUTH_SECRET=lena-auth-secret:latest"
 }
 
