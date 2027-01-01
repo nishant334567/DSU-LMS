@@ -88,8 +88,14 @@ assessment results; neither is configured here.
 
 ## Deploy to Cloud Run
 
-`deploy/cloudrun.sh` deploys this backend and the RAG service to Cloud Run from Cloud Shell,
-using Gemini on Vertex AI. Clone both repos' `staging` branches, then run
-`GOOGLE_CLIENT_ID=<client id> DSU-LMS/deploy/cloudrun.sh RAG`. It asks once for the MongoDB
-URIs and the Pinecone key and stores them in Secret Manager. The frontend goes on Vercel with
-`BACKEND_URL` set to the printed LENA URL.
+Two environments run on Cloud Run with Gemini on Vertex AI: `staging` (services `lena-backend`,
+`rag`) and `prod` (`lena-backend-prod`, `rag-prod`). Each has its own MongoDB databases, Pinecone
+index and ingestion queue. The frontends are on Vercel: `dsu-lms-staging` tracks `staging`,
+`dsu-lms` tracks `main`.
+
+- **Every push deploys.** `.github/workflows/deploy-backend.yml` deploys the backend on pushes to
+  `staging` (staging) and `main` (prod). RAG has the same workflow in its repo.
+- **One-time setup, from Cloud Shell:** `deploy/setup-cicd.sh` lets GitHub Actions deploy without
+  stored keys, and `ENV=staging|prod GOOGLE_CLIENT_ID=<client id> deploy/cloudrun.sh <RAG repo>`
+  creates an environment (services, env vars, secrets). It asks once for the MongoDB URIs and the
+  Pinecone key and stores them in Secret Manager.

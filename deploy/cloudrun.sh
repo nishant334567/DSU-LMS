@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Deploys the RAG service and the LENA backend to Cloud Run. Run it from Cloud Shell; safe to re-run.
-# Usage: GOOGLE_CLIENT_ID=<oauth client id> deploy/cloudrun.sh <path-to-RAG-repo>
+# Creates or reconfigures one environment (RAG + LENA backend) on Cloud Run. Run it from Cloud Shell; safe to re-run.
+# Usage: ENV=staging|prod GOOGLE_CLIENT_ID=<oauth client id> deploy/cloudrun.sh <path-to-RAG-repo>
+# After this first setup, code changes are deployed by GitHub Actions on every push (see deploy/setup-cicd.sh).
 set -euo pipefail
 
+ENV=${ENV:-staging}
 PROJECT=$(gcloud config get-value project 2>/dev/null)
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format 'value(projectNumber)')
 REGION=${REGION:-asia-south1}
@@ -11,21 +13,33 @@ GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID (the web OAuth client 
 RAG_DIR=$(cd "${1:?Usage: deploy/cloudrun.sh <path-to-RAG-repo>}" && pwd)
 LENA_DIR=$(cd "$(dirname "$0")/.." && pwd)
 SA="lena-run@$PROJECT.iam.gserviceaccount.com"
-QUEUE="projects/$PROJECT/locations/$REGION/queues/rag-ingestion"
 # Chat models are served from "global"; embedding models only from regions such as us-central1.
 VERTEX_ENV="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=$PROJECT"
 
-# Enable the APIs, create the runtime service account and the ingestion queue.
+# Per-environment names: staging keeps the original services and data, prod gets its own of each.
+case "$ENV" in
+  staging) SUFFIX="";      LENA_DB="DSU-LMS";      RAG_DB_ENV="";                    INDEX="rag-hybrid-gemini";      RAG_SITE="https://dsu-rag-staging.vercel.app" ;;
+  prod)    SUFFIX="-prod"; LENA_DB="DSU-LMS-prod"; RAG_DB_ENV=",MONGODB_DB=rag-prod"; INDEX="rag-hybrid-gemini-prod"; RAG_SITE="https://dsu-rag.vercel.app" ;;
+  *) echo "ENV must be staging or prod" >&2; exit 1 ;;
+esac
+RAG_SERVICE="rag$SUFFIX"
+LENA_SERVICE="lena-backend$SUFFIX"
+QUEUE_NAME="rag-ingestion$SUFFIX"
+QUEUE="projects/$PROJECT/locations/$REGION/queues/$QUEUE_NAME"
+
+# Enable the APIs, create the runtime service account and this environment's ingestion queue.
 setup_project() {
   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-    secretmanager.googleapis.com cloudtasks.googleapis.com aiplatform.googleapis.com
+    secretmanager.googleapis.com cloudtasks.googleapis.com aiplatform.googleapis.com discoveryengine.googleapis.com
   gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 \
     || gcloud iam service-accounts create lena-run --display-name "LENA and RAG on Cloud Run"
-  grant "serviceAccount:$SA" roles/aiplatform.user roles/cloudtasks.enqueuer roles/secretmanager.secretAccessor
+  # discoveryengine.viewer covers the Vertex AI ranking API used by RAG's reranker.
+  grant "serviceAccount:$SA" roles/aiplatform.user roles/cloudtasks.enqueuer roles/secretmanager.secretAccessor \
+    roles/discoveryengine.viewer
   # Source deploys build with the default compute service account, which needs the builder role.
   grant "serviceAccount:$PROJECT_NUMBER-compute@developer.gserviceaccount.com" roles/run.builder
-  gcloud tasks queues describe rag-ingestion --location "$REGION" >/dev/null 2>&1 \
-    || gcloud tasks queues create rag-ingestion --location "$REGION" --max-attempts 4 --min-backoff 10s
+  gcloud tasks queues describe "$QUEUE_NAME" --location "$REGION" >/dev/null 2>&1 \
+    || gcloud tasks queues create "$QUEUE_NAME" --location "$REGION" --max-attempts 4 --min-backoff 10s
 }
 
 # Give a member one or more project roles.
@@ -57,21 +71,22 @@ check_model() {
     || { echo "Gemini model $LLM_MODEL is not available here; set LLM_MODEL and re-run." >&2; exit 1; }
 }
 
-# RAG API: Gemini embeddings, Cloud Tasks ingestion that calls back into the service itself.
+# RAG API: Gemini chat and embeddings, Cloud Tasks ingestion that calls back into the service itself.
 deploy_rag() {
-  gcloud run deploy rag --source "$RAG_DIR/backend-fastapi" --region "$REGION" --quiet \
+  # "^;^" switches gcloud's list separator so FRONTEND_ORIGINS can contain commas.
+  gcloud run deploy "$RAG_SERVICE" --source "$RAG_DIR/backend-fastapi" --region "$REGION" --quiet \
     --service-account "$SA" --allow-unauthenticated --memory 2Gi --timeout 1800 \
-    --set-env-vars "EMBEDDING_PROVIDER=gemini,CLOUD_TASKS_QUEUE=$QUEUE,$VERTEX_ENV,GOOGLE_CLOUD_LOCATION=us-central1" \
+    --set-env-vars "^;^EMBEDDING_PROVIDER=gemini;PINECONE_INDEX=$INDEX;CLOUD_TASKS_QUEUE=$QUEUE;${VERTEX_ENV//,/;};GOOGLE_CLOUD_LOCATION=us-central1${RAG_DB_ENV//,/;};FRONTEND_ORIGINS=$RAG_SITE,http://localhost:3000,http://127.0.0.1:3000" \
     --set-secrets "MONGODB_URI=rag-mongodb-uri:latest,PINECONE_API_KEY=pinecone-api-key:latest,LMS_INGEST_API_KEY=lms-ingest-api-key:latest"
-  RAG_URL=$(gcloud run services describe rag --region "$REGION" --format 'value(status.url)')
-  gcloud run services update rag --region "$REGION" --update-env-vars "SERVICE_URL=$RAG_URL" --quiet
+  RAG_URL=$(gcloud run services describe "$RAG_SERVICE" --region "$REGION" --format 'value(status.url)')
+  gcloud run services update "$RAG_SERVICE" --region "$REGION" --update-env-vars "SERVICE_URL=$RAG_URL" --quiet
 }
 
-# LENA API: Gemini chat model on Vertex AI, talks to the RAG service above.
+# LENA API: Gemini chat model on Vertex AI, talks to this environment's RAG service.
 deploy_lena() {
-  gcloud run deploy lena-backend --source "$LENA_DIR/backend" --region "$REGION" --quiet \
+  gcloud run deploy "$LENA_SERVICE" --source "$LENA_DIR/backend" --region "$REGION" --quiet \
     --service-account "$SA" --allow-unauthenticated --memory 1Gi --timeout 300 \
-    --set-env-vars "LLM_PROVIDER=google_genai,LLM_MODEL=$LLM_MODEL,$VERTEX_ENV,GOOGLE_CLOUD_LOCATION=global,DB_NAME=DSU-LMS,RAG_BASE_URL=$RAG_URL,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
+    --set-env-vars "LLM_PROVIDER=google_genai,LLM_MODEL=$LLM_MODEL,$VERTEX_ENV,GOOGLE_CLOUD_LOCATION=global,DB_NAME=$LENA_DB,RAG_BASE_URL=$RAG_URL,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
     --set-secrets "MONGODB_URI=lena-mongodb-uri:latest,LMS_INGEST_API_KEY=lms-ingest-api-key:latest,AUTH_SECRET=lena-auth-secret:latest"
 }
 
@@ -84,5 +99,5 @@ ensure_secret lms-ingest-api-key generate
 ensure_secret lena-auth-secret generate
 deploy_rag
 deploy_lena
-echo "RAG:  $RAG_URL"
-echo "LENA: $(gcloud run services describe lena-backend --region "$REGION" --format 'value(status.url)')"
+echo "[$ENV] RAG:  $RAG_URL"
+echo "[$ENV] LENA: $(gcloud run services describe "$LENA_SERVICE" --region "$REGION" --format 'value(status.url)')"
