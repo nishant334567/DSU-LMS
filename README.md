@@ -85,3 +85,11 @@ JSON-compatible seed documents, use `model_dump(mode="json", by_alias=True,
 exclude_unset=True)`. MongoDB integration must explicitly choose a storage
 representation for date-only values and handle MongoDB-generated IDs for
 assessment results; neither is configured here.
+
+## Deploy to Cloud Run
+
+`deploy/cloudrun.sh` deploys this backend and the RAG service to Cloud Run from Cloud Shell,
+using Gemini on Vertex AI. Clone both repos' `staging` branches, then run
+`GOOGLE_CLIENT_ID=<client id> DSU-LMS/deploy/cloudrun.sh RAG`. It asks once for the MongoDB
+URIs and the Pinecone key and stores them in Secret Manager. The frontend goes on Vercel with
+`BACKEND_URL` set to the printed LENA URL.
