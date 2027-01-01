@@ -2,6 +2,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
+from langchain_google_genai.chat_models import GoogleGenerativeAIError
 from langgraph.types import Command
 from openai import APIStatusError, OpenAIError
 
@@ -149,6 +150,12 @@ async def _invoke_graph(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=detail,
+        ) from error
+    except GoogleGenerativeAIError as error:
+        # Gemini failures (quota, model name, permissions) surface as 502 like other providers.
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Gemini request failed. Check LLM_MODEL and the Vertex AI setup.",
         ) from error
 
 
